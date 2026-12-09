@@ -430,3 +430,26 @@ def test_a_piece_number_in_two_jobs_is_not_moved_on_a_guess(office):
     assert label.status_code == 200, label.text
     assert load_work_order("J-2026-0006").find("W1-P011").stage.value == "cut"
     assert load_work_order("J-2026-0005").find("W1-P011").stage.value == "planned"
+
+
+def test_a_handover_whose_diary_visit_cannot_close_says_so(office, monkeypatch):
+    """The signed handover is kept; the installer is told the diary visit is
+    still open, so the office closes it by hand."""
+    from fastapi.testclient import TestClient
+
+    from profileos.api.server import app
+    from profileos.projects import agenda
+
+    class Broken:
+        def close_installations(self, job_id):
+            raise OSError("disk full")
+
+    monkeypatch.setattr(agenda, "default_agenda", lambda: Broken())
+    client = TestClient(app)
+    headers = _headers(client, office)
+    signature = "data:image/png;base64," + base64.b64encode(_png()).decode()
+    answer = client.post("/m/api/handover", headers=headers, json={
+        "job_id": "J-2026-0005", "signed_by": "משה כהן", "signature": signature})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["installed"] is True
+    assert "ביומן לא נסגר" in answer.json()["note"]

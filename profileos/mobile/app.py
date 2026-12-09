@@ -713,6 +713,7 @@ def build_router(state: MobileState | None = None) -> Any:
                 if line[:300] not in open_already:
                     fresh.snags.append(Snag(description=line[:300]))
             moved = False
+            agenda_note = ""
             note = f"נמסר — נחתם בטלפון ע״י {signed_by}"
             if fresh.status is JobStatus.WON:
                 fresh.advance(JobStatus.IN_PRODUCTION, note)
@@ -728,6 +729,8 @@ def build_router(state: MobileState | None = None) -> Any:
                     default_agenda().close_installations(job.job_id)
                 except Exception:  # noqa: BLE001 - the handover is kept either way
                     _log.exception("Installation visit not closed for %s", job.job_id)
+                    agenda_note = ("המסירה נשמרה, אבל ביקור ההתקנה ביומן לא נסגר — "
+                                   "סמנו אותו כבוצע במשרד")
             with tempfile.TemporaryDirectory() as scratch:
                 source = _Path(scratch) / "signature.png"
                 source.write_bytes(image)
@@ -748,6 +751,7 @@ def build_router(state: MobileState | None = None) -> Any:
             "status": fresh.status.hebrew,
             "installed": moved,
             "snags": len(snags),
+            "note": agenda_note,
         }
 
     @router.get("/api/measurements")

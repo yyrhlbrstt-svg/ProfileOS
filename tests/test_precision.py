@@ -209,6 +209,23 @@ def test_a_door_starts_in_safety_glass_without_a_window_sill(qt_window):
     assert report.can_be_made, [f.hebrew for f in report.blockers]
 
 
+def test_back_to_a_window_undoes_only_what_the_form_changed(qt_window):
+    """Door then window again: the form's own swaps go back; a choice the
+    person made in between stays."""
+    page = qt_window.page("Element")
+    page.kind.setCurrentIndex(page.kind.findData("window"))
+    page.kind.setCurrentIndex(page.kind.findData("door"))
+    assert page.sill.currentData() == "none"
+    page.kind.setCurrentIndex(page.kind.findData("window"))
+    assert page.glass.currentData() == "dgu-6-16-4"
+    assert page.sill.currentData() == "aluminium"
+    page.kind.setCurrentIndex(page.kind.findData("door"))
+    page.sill.setCurrentIndex(page.sill.findData("aluminium"))   # person's choice
+    page.kind.setCurrentIndex(page.kind.findData("window"))
+    assert page.sill.currentData() == "aluminium"
+    assert page.glass.currentData() == "dgu-6-16-4"
+
+
 def test_the_installation_waits_for_the_shop_floor():
     """Open pieces on the floor push the installation past today; a finished
     work order lets it start on the next working day."""

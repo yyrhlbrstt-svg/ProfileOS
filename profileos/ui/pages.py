@@ -4066,19 +4066,34 @@ class ElementPage(Page):
     #: Not "sliding_unit" — that is also the shop's everyday sliding window.
     FULL_HEIGHT_KINDS = ("door", "shopfront")
 
+    #: (combo attribute, everyday default, full-height default)
+    KIND_SWAPS = (("glass", "dgu-6-16-4", "dgu-6-16-6"), ("sill", "aluminium", "none"))
+
     def _kind_defaults(self) -> None:
         """Defaults that follow the kind — only over the form's own defaults,
-        never over a choice the person made."""
-        if self.kind.currentData() not in self.FULL_HEIGHT_KINDS:
-            return
-        if self.glass.currentData() == "dgu-6-16-4":
-            index = self.glass.findData("dgu-6-16-6")
+        never over a choice the person made. A value the form changed by
+        itself goes back when the kind goes back."""
+        auto = getattr(self, "_auto_swapped", None)
+        if auto is None:
+            auto = self._auto_swapped = set()
+        full = self.kind.currentData() in self.FULL_HEIGHT_KINDS
+        for name, everyday, tall in self.KIND_SWAPS:
+            combo = getattr(self, name)
+            if full and combo.currentData() == everyday:
+                target = tall
+            elif not full and name in auto and combo.currentData() == tall:
+                target = everyday
+            else:
+                if not full:
+                    auto.discard(name)
+                continue
+            index = combo.findData(target)
             if index >= 0:
-                self.glass.setCurrentIndex(index)
-        if self.sill.currentData() == "aluminium":
-            index = self.sill.findData("none")
-            if index >= 0:
-                self.sill.setCurrentIndex(index)
+                combo.setCurrentIndex(index)
+                if full:
+                    auto.add(name)
+                else:
+                    auto.discard(name)
 
     def _shape_changed(self) -> None:
         """Only ask for the figures the chosen shape actually needs."""

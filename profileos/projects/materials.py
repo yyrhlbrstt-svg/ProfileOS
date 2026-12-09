@@ -450,17 +450,27 @@ def propose_combined(jobs: list[Any], *, defaults: Any = None, strategy: str = "
     weights = mass_per_metre or catalogue_weights()
     combined = Combined()
     separate: dict[str, Proposal] = {}
+    said_by: dict[str, list[str]] = defaultdict(list)
     items: list[Any] = []
     cut_length: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for job in jobs:
         alone = propose(job, mass_per_metre=weights, strategy=strategy, defaults=defaults)
         separate[job.job_id] = alone
-        combined.warnings += [f"⁦{job.job_id}⁩: {w}" for w in alone.warnings
-                              if "שאריות שכבר במדף" not in w]
+        for w in alone.warnings:
+            if "שאריות שכבר במדף" not in w:
+                said_by[w].append(job.job_id)
         builds, _problems = build_job(job)
         for item in collect_cut_items(builds):
             items.append(item)
             cut_length[item.profile_id][job.job_id] += item.length * item.quantity
+
+    # A note every job raises (no supplier codes yet, priced by weight) is
+    # said once; a note about one job keeps that job's number.
+    for w, job_ids in said_by.items():
+        if len(job_ids) > 1 and len(job_ids) == len(jobs):
+            combined.warnings.append(w)
+        else:
+            combined.warnings += [f"⁦{job_id}⁩: {w}" for job_id in job_ids]
 
     together = Proposal()
     _add_profiles(together, items, "הזמנה משותפת", weights=weights, defaults=defaults,

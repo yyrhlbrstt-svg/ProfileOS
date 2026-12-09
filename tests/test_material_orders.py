@@ -757,6 +757,17 @@ class TestACombinedOrder:
             assert parts == pytest.approx(bars, abs=0.05)
         assert "חוסך" in combined.describe_saving()
 
+    def test_a_note_every_job_raises_is_said_once(self, shop):
+        from profileos.projects.materials import propose_combined
+
+        jobs = [_small_job("J-A", 2000), _small_job("J-B", 1900)]
+        combined = propose_combined(jobs, mass_per_metre=lambda c: None)
+        texts = combined.warnings
+        assert len(texts) == len(set(texts))
+        alike = [w for w in texts if "עוד אין מק״טים" in w]
+        assert len(alike) == 1
+        assert not any(w.startswith("⁦J-") and "עוד אין מק״טים" in w for w in texts)
+
     def test_recorded_on_each_job_and_the_invoice_checked_against_the_whole(self, shop, monkeypatch):
         pytest.importorskip("PySide6")
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

@@ -765,7 +765,8 @@ async function handOver(){
     HANDOVER_ID = null;
     clearSignature("hsign");
     document.getElementById("hsnags").value = "";
-    say("h-msg", t("mobile.handed_over") + " · " + data.job + " · " + data.status, true);
+    say("h-msg", t("mobile.handed_over") + " · " + data.job + " · " + data.status
+        + (data.note ? " · " + data.note : ""), true);
   }catch(err){
     // Nothing is kept on the phone for a signature: said so, to try again
     // while the customer is still there.
