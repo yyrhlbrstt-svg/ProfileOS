@@ -82,14 +82,21 @@ def quote_message(
     """The message that goes with a quotation."""
     symbol = "₪" if currency.upper() == "ILS" else currency
     lines = [_greeting(customer_name), ""]
-    subject = f"עבור {job_name}" if job_name else ""
-    lines.append(f"מצורפת הצעת המחיר {subject}".rstrip() + ".")
+    # "כהן — רעננה" after "שלום כהן": the name once is enough.
+    subject = (job_name or "").strip()
+    name = (customer_name or "").strip()
+    if name and subject.startswith(name):
+        subject = subject[len(name):].strip(" —-–,")
+    # A wa.me link carries text only: the PDF is added in the chat by hand,
+    # so the message says where it is rather than that it is already there.
+    about = f" עבור {subject}" if subject else ""
+    lines.append(f"הצעת המחיר{about} — בקובץ PDF כאן בשיחה.")
     if quote_id:
-        lines.append(f"מספר הצעה: {quote_id}")
+        lines.append(f"מספר הצעה: ⁦{quote_id}⁩")
     if total:
-        lines.append(f"סה״כ: {total:,.0f} {symbol} כולל מע״מ")
+        lines.append(f"סה״כ: ⁦{total:,.0f} {symbol}⁩ כולל מע״מ")
     if valid_days:
-        lines.append(f"ההצעה בתוקף {valid_days} יום.")
+        lines.append(f"ההצעה בתוקף ⁦{valid_days}⁩ יום.")
     lines += ["", "נשמח לענות על כל שאלה.", brand_name]
     if phone:
         lines.append(phone)
@@ -319,7 +326,12 @@ def balance_message(*, brand_name: str, customer_name: str = "", job_name: str =
     if stage is not None and 0.5 < due_now < account.uncovered - 0.5:
         # Under staged terms, what is due now — the stage reached — not the
         # whole job before it is done.
-        lines.append(f"לתשלום עכשיו — שלב ״{stage.hebrew}״ (⁦{stage.pct:g}%⁩): {money(due_now)}")
+        # One stage open says its share; earlier stages still open with it
+        # are said as "up to" it, so the sum and the words agree.
+        if due_now > getattr(stage, "open", due_now) + 0.5:
+            lines.append(f"לתשלום עכשיו — עד שלב ״{stage.hebrew}״ (כולל): {money(due_now)}")
+        else:
+            lines.append(f"לתשלום עכשיו — שלב ״{stage.hebrew}״ (⁦{stage.pct:g}%⁩): {money(due_now)}")
         lines.append(f"יתרת העבודה בסך הכול: {money(account.uncovered)}")
     else:
         lines.append(f"יתרה לתשלום: {money(account.uncovered)}")

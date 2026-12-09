@@ -22,6 +22,7 @@ from typing import Iterable, Iterator
 
 from ..core.logging_setup import get_logger
 from ..elements.rules import (
+    DEFAULT_SYSTEM_RULES,
     FrameRules,
     GasketRules,
     GlassRules,
@@ -55,8 +56,12 @@ def _rules(
 ) -> SystemRules:
     return SystemRules(
         id=f"typical-{family.value}",
-        name=f"Typical {family.value.replace('_', ' ')} system (stand-in figures)",
+        name=f"סדרת {family.label('he')} טיפוסית (מידות ממלאות מקום)",
         supplier=None,
+        # Generic hardware by kind of leaf — hinges, a handle, a lock — with
+        # the shop's own codes to come: what a leaf needs, never whose part.
+        hardware={group: [dict(entry) for entry in entries]
+                  for group, entries in DEFAULT_SYSTEM_RULES.hardware.items()},
         frame=FrameRules(
             face_width=frame_face,
             mitred_corners=family

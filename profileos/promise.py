@@ -260,5 +260,60 @@ def promise(*, new_hours: float = 0.0, jobs: Iterable[Any] | None = None,
                    factor, notes)
 
 
-__all__ = ["ENOUGH_DAYS", "Pace", "Promise", "consume", "finish_after", "measured_pace", "promise",
+__all__ = ["ENOUGH_DAYS", "install_start", "Pace", "Promise", "consume", "finish_after", "measured_pace", "promise",
            "remaining_hours", "say_day", "settings_pace"]
+
+
+def install_start(job: Any, work_order: Any = None, *, today: date | None = None,
+                  timebook: Any = None, settings: Any = None) -> tuple[date, str]:
+    """The first day an installation can honestly be planned for, and why.
+
+    Production finished (every piece checked) → the next working day. Pieces
+    still open on the shop floor → after their share of the job's hours, at
+    the shop's pace. Not ordered yet → after the queue, as a quotation's date.
+    Nothing to count by → the next working day, and the reason says so.
+    """
+    from .erp.scheduling import Calendar
+
+    today = today or date.today()
+    calendar = Calendar.israeli()
+    soonest = calendar.next_working_day(today)
+    if job is None:
+        return soonest, ""
+    status = getattr(job.status, "value", job.status)
+    if status == "installed":
+        return soonest, ""
+    items = list(getattr(work_order, "items", None) or [])
+    if items:
+        ready_stages = ("inspected", "shipped", "scrapped")
+        open_items = [item for item in items
+                      if getattr(item.stage, "value", item.stage) not in ready_stages]
+        if not open_items:
+            return soonest, ""
+        if settings is None:
+            from .core.config import get_settings
+
+            settings = get_settings()
+        if timebook is None:
+            from .erp.timesheets import default_timebook
+
+            timebook = default_timebook()
+        pace = measured_pace(list(timebook), today=today, calendar=calendar)
+        if not pace.known:
+            pace = settings_pace(float(getattr(settings, "workshop_hours_per_week", 0) or 0))
+        norm = sum((getattr(job, "norm_hours", None) or {}).values())
+        share = f"⁦{len(open_items)}⁩ מתוך ⁦{len(items)}⁩ פריטים עוד בייצור"
+        if not pace.known or norm <= 0:
+            return soonest, f"{share} — ההתקנה מתוכננת מיום העבודה הבא; ודאו שהייצור יסתיים"
+        ready = finish_after(norm * len(open_items) / len(items), today, pace, calendar)
+        start = calendar.next_working_day(ready + timedelta(days=1))
+        return start, f"{share} — ההתקנה מתוכננת אחרי סיום הייצור, מ{say_day(start)}"
+    if status in _ORDERED or status in ("enquiry", "quoted"):
+        norm = sum((getattr(job, "norm_hours", None) or {}).values())
+        said = promise(new_hours=norm, exclude_job=job.job_id, today=today,
+                       timebook=timebook, settings=settings)
+        if said.install is not None and said.install > soonest:
+            return said.install, ("הייצור עוד לא התחיל — ההתקנה מתוכננת לפי התור במפעל, "
+                                  f"מ{say_day(said.install)}")
+    return soonest, ""
+

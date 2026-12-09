@@ -322,7 +322,16 @@ class PageHeader(QWidget):
         return menu
 
     def set_subtitle(self, text: str) -> None:
-        self.subtitle.setText(text)
+        # A right-to-left paragraph even when it opens on a code (״D-01: …״):
+        # Qt takes a label's direction from its first strong letter.
+        self.subtitle.setText(rtl_line(text))
+
+
+def rtl_line(text: str) -> str:
+    """``text`` as a right-to-left paragraph, whatever letter it opens with."""
+    if not text or text.startswith("\u200f"):
+        return text
+    return "\u200f" + text
 
 
 class Badge(QLabel):

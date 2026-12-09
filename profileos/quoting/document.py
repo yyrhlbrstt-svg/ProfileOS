@@ -38,18 +38,34 @@ def _esc(value: Any) -> str:
     return html.escape(str(value))
 
 
+def _plex_face_css() -> str:
+    """IBM Plex Sans Hebrew embedded (regular and semibold): the document
+    renders in the interface's own face on a machine that never saw it."""
+    import base64
+
+    from ..design import FONT_DIR
+
+    rules = []
+    for weight, name in ((400, "Regular"), (600, "SemiBold"), (300, "Light")):
+        face = FONT_DIR / f"IBMPlexSansHebrew-{name}.ttf"
+        if face.is_file():
+            data = base64.b64encode(face.read_bytes()).decode("ascii")
+            rules.append("@font-face{font-family:'Plex';font-style:normal;"
+                         f"font-weight:{weight};src:url(data:font/ttf;base64,{data}) format('truetype');}}")
+    return "".join(rules)
+
+
 def _document_css() -> str:
-    """The stylesheet, built from the Paper tokens so documents and interface
-    share one design system, with the Heebo face embedded so the file renders
-    the same on a machine that has never seen the font."""
-    from ..design.tokens import BRAND, PAPER, STATUS, font_face_css
+    """The paper version of the Anodised look: white, graphite ink, hairline
+    rules, one accent — the shop's own colour — and the Plex face."""
+    from ..design.tokens import STATUS, font_face_css
 
     return (
-        font_face_css(embed=True)
+        _plex_face_css() + font_face_css(embed=True)
         + f"""
-:root{{--ink:{PAPER.text};--muted:{PAPER.muted};--line:{PAPER.line};
-      --line-strong:{PAPER.line_strong};--accent:__ACCENT__;
-      --accent-deep:{BRAND.x600};--soft:{PAPER.tint};--paper:{PAPER.bg};
+:root{{--ink:#161A1F;--muted:#56606A;--line:#DCE1E6;
+      --line-strong:#C2C9D0;--accent:__ACCENT__;
+      --accent-deep:__ACCENT__;--soft:#F3F5F7;--paper:#FFFFFF;
       --warn:{STATUS.warn};--warn-wash:{STATUS.warn_wash}}}
 """
         + _CSS_BODY
@@ -59,41 +75,55 @@ def _document_css() -> str:
 _CSS_BODY = """
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);
-     font:14px/1.55 'Heebo','Segoe UI','Noto Sans Hebrew',Arial,sans-serif}
+     font:13.5px/1.55 'Plex','Heebo','Segoe UI','Noto Sans Hebrew',Arial,sans-serif}
 .page{max-width:820px;margin:0 auto;padding:34px 40px}
 .num{font-variant-numeric:tabular-nums}
-header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;
-       border-bottom:3px solid var(--accent);padding-bottom:14px;margin-bottom:22px}
-h1{margin:0;font-size:24px;font-weight:700;color:var(--accent-deep)}
-.letterhead{font-size:12px;color:var(--muted);text-align:end;line-height:1.5}
-.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;
-      background:var(--soft);border-radius:8px;padding:12px 16px;margin-bottom:22px}
-.meta b{display:block;font-size:11px;color:var(--muted);font-weight:600}
-.meta span{font-size:14px}
-h2{font-size:15px;margin:26px 0 8px;color:var(--accent-deep)}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th{border-bottom:2px solid var(--ink);padding:6px 8px;font-size:11px;color:var(--muted);
-   text-transform:uppercase;letter-spacing:.03em}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;
+       padding-bottom:16px;margin-bottom:20px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:30px;font-weight:600;letter-spacing:-.3px;color:var(--ink)}
+.quote-id{color:var(--muted);font-size:12.5px;margin-top:2px}
+.letterhead{font-size:11.5px;color:var(--muted);text-align:end;line-height:1.55}
+.letterhead strong{display:block;color:var(--ink);font-size:15px;font-weight:600}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 18px;
+      border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:22px}
+.meta b{display:block;font-size:11px;color:var(--muted);font-weight:400}
+.meta span{font-size:13.5px;font-weight:600}
+h2{font-size:14px;margin:26px 0 10px;color:var(--ink);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{border-bottom:1px solid var(--line-strong);padding:6px 8px;font-size:11px;color:var(--muted);
+   font-weight:400}
 td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
 th,td{text-align:start}
 .n{text-align:end}
-.totals{margin-top:8px;margin-inline-start:auto;width:290px}
+.totals{margin-top:12px;margin-inline-start:auto;width:300px}
 .totals td{border:0;padding:3px 8px}
-.totals tr:last-child td{border-top:2px solid var(--ink);font-weight:700;font-size:15px}
-.elevations{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
-.elevations figure{margin:0;border:1px solid var(--line);border-radius:8px;padding:8px;
+.totals tr.grand td,.totals tr:last-child td{border-top:1px solid var(--ink);font-weight:600;
+       font-size:17px;padding-top:8px}
+.totals tr:last-child td.n{color:var(--accent)}
+.elevations{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.elevations figure{margin:0;border:1px solid var(--line);border-radius:12px;padding:8px;
                    page-break-inside:avoid}
 .elevations svg{width:100%;height:auto}
 .elevations .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center}
 .elevations figcaption{font-size:12px;color:var(--muted);text-align:center;padding-top:4px}
+.visual{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}
+.visual figure{margin:0;page-break-inside:avoid}
+.visual img{width:100%;border-radius:12px;border:1px solid var(--line)}
+.visual figcaption{font-size:12px;color:var(--muted);padding-top:4px}
 .badge{display:inline-block;font-size:10px;border:1px solid var(--line);border-radius:99px;
        padding:1px 8px;color:var(--muted);margin-inline-start:6px;vertical-align:middle}
 .options td:first-child{font-weight:600}
+.stages td{padding:6px 8px}
+.promise{border-inline-start:3px solid var(--accent);padding:8px 14px;margin:18px 0 0;
+         background:var(--soft);border-radius:0 10px 10px 0;font-size:13px}
 .terms{font-size:12px;color:var(--muted);border-top:1px solid var(--line);
-       margin-top:28px;padding-top:12px;white-space:pre-line}
-.warn{background:var(--warn-wash);border:1px solid var(--warn);border-radius:8px;
+       margin-top:26px;padding-top:12px;white-space:pre-line}
+.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin-top:34px;font-size:12px;
+      color:var(--muted);page-break-inside:avoid}
+.sign div{border-top:1px solid var(--line-strong);padding-top:6px}
+.warn{background:var(--warn-wash);border:1px solid var(--warn);border-radius:10px;
       padding:10px 14px;font-size:12px;margin:14px 0}
-.internal{background:var(--soft);border:1px solid var(--line-strong);border-radius:8px;
+.internal{background:var(--soft);border:1px solid var(--line-strong);border-radius:12px;
           padding:2px 14px 10px;margin-top:26px}
 .internal h2{margin-top:12px}
 .muted{color:var(--muted);font-size:12px}
@@ -101,12 +131,11 @@ th,td{text-align:start}
          font-size:13px;line-height:1.6}
 .issuer{text-align:end;font-size:12px;line-height:1.6;color:var(--muted)}
 .issuer strong{color:var(--ink);font-size:14px}
-.totals tr.grand td{border-top:2px solid var(--ink);font-weight:700;font-size:15px}
-footer{margin-top:34px;font-size:11px;color:var(--muted);text-align:center;
-       display:flex;justify-content:space-between}
+footer{margin-top:30px;font-size:10.5px;color:var(--muted);text-align:center;
+       border-top:1px solid var(--line);padding-top:10px}
 @media print{
   .page{max-width:none;padding:0}
-  @page{size:A4;margin:16mm 14mm}
+  @page{size:A4;margin:14mm 13mm}
   .elevations figure{break-inside:avoid}
 }
 """
@@ -152,6 +181,7 @@ def render_quotation(
     language: Any = "he",
     internal: bool = False,
     today: date | None = None,
+    job: Any = None,
 ) -> str:
     """The quotation as one printable page.
 
@@ -175,6 +205,9 @@ def render_quotation(
         return translate(key, locale.language)
 
     def money(value: float) -> str:
+        if locale.code == "he":
+            # As everywhere in the program: the figure, then the shekel, isolated.
+            return f"\u2066{value:,.2f} ₪\u2069"
         return locale.format_money(value, "₪" if locale.code in ("he", "ar") else quote.currency)
 
     # Regenerate line descriptions in the document's language, except where the
@@ -194,11 +227,14 @@ def render_quotation(
             getattr(opening.kind, "hebrew", "") if str(getattr(locale.language, "value", locale.language)) == "he" else ""
         ) or opening.kind.value.replace("_", " ")
         row["description"] = (
-            f"{opening.name or opening.element_id} — {kind} "
-            f"{opening.width:.0f} × {opening.height:.0f} {t('unit.mm')}"
+            f"\u2066{opening.name or opening.element_id}\u2069 — {kind} "
+            f"\u2066{opening.width:.0f} × {opening.height:.0f}\u2069 {t('unit.mm')}"
         )
 
-    accent = brand.colours.document_colour()
+    # A shop with its own colour prints in it; one that set none prints in
+    # the program's glass-edge teal rather than an inherited default.
+    accent = (brand.colours.document_colour() if brand.id not in ("custom", "profileos")
+              else "#17786C")
     parts: list[str] = []
     parts.append(
         f'<!doctype html><html lang="{locale.code}" dir="{"rtl" if locale.rtl else "ltr"}">'
@@ -208,21 +244,39 @@ def render_quotation(
     )
 
     # -- letterhead ---------------------------------------------------------- #
-    letterhead = "<br>".join(_esc(line) for line in brand.letterhead(locale.code))
+    head, *rest = brand.letterhead(locale.code) or [brand.name]
+    letterhead = f"<strong>{_esc(head)}</strong>" + "<br>".join(_esc(line) for line in rest)
     parts.append(
         f"<header><div><h1>{_esc(t('quote.quotation'))}</h1>"
-        f'<div class="num" style="color:var(--muted);font-size:13px">{_esc(quote.quote_id)}</div></div>'
+        f'<div class="quote-id num">\u2066{_esc(quote.quote_id)}\u2069</div></div>'
         f'<div class="letterhead">{letterhead}</div></header>'
     )
 
     # -- meta ---------------------------------------------------------------- #
     parts.append('<div class="meta">')
-    for label, value in (
+    hebrew = locale.code == "he"
+    site = (getattr(job, "site_address", "") or "") if job is not None else ""
+    phone = ""
+    if job is not None:
+        try:
+            from ..sharing import customer_phone
+
+            phone = customer_phone(job) or ""
+        except Exception:  # noqa: BLE001 - the quotation prints without it
+            phone = ""
+    meta_rows = [
         (t("drawing.project"), draft.project_name),
         (t("drawing.client"), draft.customer),
+    ]
+    if site:
+        meta_rows.append(("אתר" if hebrew else "Site", site))
+    if phone:
+        meta_rows.append(("טלפון" if hebrew else "Phone", f"\u2066{phone}\u2069"))
+    meta_rows += [
         (t("drawing.date"), locale.format_date(when)),
         (t("quote.valid_until"), locale.format_date(quote.valid_until)),
-    ):
+    ]
+    for label, value in meta_rows:
         parts.append(f"<div><b>{_esc(label)}</b><span>{_esc(value or '—')}</span></div>")
     parts.append("</div>")
 
@@ -243,10 +297,21 @@ def render_quotation(
                 f'<div class="pair">{picture}{_elevation_svg(build, locale.language)}</div>'
                 if picture else _elevation_svg(build, locale.language)
             )
-            + f"<figcaption class='num'>{_esc(opening.name or opening.element_id)}{quantity} — "
-            f"{opening.width:.0f} × {opening.height:.0f} {_esc(t('unit.mm'))}</figcaption></figure>"
+            # The mark and the size isolated: a caption that opens on "W1"
+            # was laid out left to right, the size before the name.
+            + f"<figcaption class='num'>\u2066{_esc(opening.name or opening.element_id)}{quantity}\u2069 — "
+            f"\u2066{opening.width:.0f} × {opening.height:.0f}\u2069 {_esc(t('unit.mm'))}</figcaption></figure>"
         )
     parts.append("</div>")
+
+    # -- on the customer's own house ------------------------------------------ #
+    pictures = _visualisations(job)
+    if pictures:
+        parts.append(f"<h2>{'כך זה ייראה אצלכם' if hebrew else 'On your house'}</h2>")
+        parts.append('<div class="visual">')
+        for caption, uri in pictures:
+            parts.append(f'<figure><img src="{uri}" alt=""><figcaption>{_esc(caption)}</figcaption></figure>')
+        parts.append("</div>")
 
     # -- lines ------------------------------------------------------------------ #
     parts.append(f"<h2>{_esc(t('quote.item'))}</h2><table><thead><tr>")
@@ -329,8 +394,12 @@ def render_quotation(
         terms = f"{terms}\n{standing}" if terms else standing
     if display.notes:
         terms = f"{terms}\n{display.notes}" if terms else display.notes
+    if hebrew and not internal:
+        parts.extend(_payment_and_date(job, totals, draft, money))
     if terms:
         parts.append(f'<div class="terms">{_esc(terms)}</div>')
+    if hebrew and not internal:
+        parts.append('<div class="sign"><div>שם הלקוח</div><div>חתימה</div><div>תאריך</div></div>')
 
     # -- the internal sheet ------------------------------------------------------ #
     if internal:
@@ -373,7 +442,8 @@ def render_quotation(
         parts.append("</div>")
 
     issued_by = quote.metadata.get("issued_by", brand.name)
-    parts.append(f"<footer>{_esc(issued_by)}</footer>")
+    contact = [line for line in brand.contact_lines(locale.code)] if hasattr(brand, "contact_lines") else []
+    parts.append(f"<footer>{_esc(issued_by)}" + "".join(f" &nbsp;|&nbsp; {_esc(c)}" for c in contact) + "</footer>")
     parts.append("</div></body></html>")
     document = "".join(parts)
     _log.info(
@@ -384,6 +454,68 @@ def render_quotation(
         len(draft.variants),
     )
     return document
+
+
+def _visualisations(job: Any) -> list[tuple[str, str]]:
+    """The saved pictures of this job's windows on the customer's house, the
+    newest per opening, as embedded images — the PDF carries them."""
+    if job is None:
+        return []
+    try:
+        import base64
+
+        from ..projects.attachments import AttachmentKind, attachments_for
+
+        store = attachments_for(job.job_id)
+        newest: dict[str, Any] = {}
+        for item in store.of_kind(AttachmentKind.VISUALISATION):
+            newest[item.element or item.name] = item
+        found = []
+        for item in list(newest.values())[:4]:
+            path = store.path_of(item)
+            if path.is_file() and path.stat().st_size < 4_000_000:
+                kind = "png" if path.suffix.lower() == ".png" else "jpeg"
+                data = base64.b64encode(path.read_bytes()).decode("ascii")
+                found.append((item.caption or item.element or "", f"data:image/{kind};base64,{data}"))
+        return found
+    except Exception:  # noqa: BLE001 - a quotation prints without its pictures
+        return []
+
+
+def _payment_and_date(job: Any, totals: dict[str, float], draft: Any, money: Any) -> list[str]:
+    """The shop's payment stages in shekels, and an installation date the
+    shop can keep — each only when the shop has set what it rests on."""
+    out: list[str] = []
+    try:
+        from types import SimpleNamespace
+
+        from ..projects.payplan import shop_plan, view
+
+        plan = shop_plan()
+        if plan:
+            account = SimpleNamespace(total_gross=totals["gross"], received=0.0, in_cheques=0.0)
+            subject = job or SimpleNamespace(status=SimpleNamespace(value="won"), job_id="")
+            stages = view(subject, plan=plan, account=account)
+            if stages is not None:
+                out.append("<h2>תנאי תשלום</h2><table class='stages'><tbody>")
+                for stage in stages.stages:
+                    out.append(f"<tr><td>{_esc(stage.hebrew)} (\u2066{stage.pct:g}%\u2069)</td>"
+                               f"<td class='n num'>{money(stage.amount)}</td></tr>")
+                out.append("</tbody></table>")
+    except Exception:  # noqa: BLE001 - the quotation prints without the stages
+        pass
+    try:
+        from ..promise import promise
+        from ..quoting.labour_learning import norm_hours
+
+        hours = sum(norm_hours(draft.variant().builds).values())
+        said = promise(new_hours=hours, exclude_job=getattr(job, "job_id", "") or "")
+        if said.install is not None:
+            out.append(f"<div class='promise'>מועד התקנה משוער: <b>{_esc(said.install.strftime('%d/%m/%Y'))}</b>"
+                       " — אם ההזמנה והמקדמה מאושרות השבוע, לפי העבודה שבתור אצלנו היום.</div>")
+    except Exception:  # noqa: BLE001 - a date is not promised without its basis
+        pass
+    return out
 
 
 __all__ = ["render_quotation"]

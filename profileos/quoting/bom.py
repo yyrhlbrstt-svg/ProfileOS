@@ -312,6 +312,9 @@ def build_bom(
                         "area_m2": round(accessory.total_area, 3),
                         "mass_kg": round(accessory.mass * accessory.quantity, 1),
                         **accessory.metadata,
+                        # The family last: a sill's own "kind" (aluminium,
+                        # stone) must not hide that it is a sill.
+                        "family": accessory.kind.value,
                     },
                 )
             )

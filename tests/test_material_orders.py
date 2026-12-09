@@ -621,7 +621,7 @@ class TestWhatTheTradeReviewFound:
                       if l.code == "GK-IN")
         assert gasket.unit == "roll" and gasket.quantity == 1 and gasket.length_mm == 100000.0
         assert gasket.unit_price == pytest.approx(300.0)
-        assert "גלילים" in gasket.describe()
+        assert "⁦1⁩ גליל " in gasket.describe()  # one roll, in the singular
 
     def test_only_a_printed_weight_prices_a_kilogram(self, shop, monkeypatch):
         from profileos.catalogue import editions as catalogue

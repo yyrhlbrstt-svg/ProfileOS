@@ -875,6 +875,32 @@ def _supplier_named(name: str) -> Any:
     return next((s for s in all_suppliers() if s.name == name), None)
 
 
+#: How a line is counted, said in the item column ("מוטות של 6 מ׳" is said there too).
+_UNIT_COLUMN = {"m": "במטרים", "m2": "במ״ר", "kg": "בק״ג", "set": "בסטים", "pair": "בזוגות",
+                "roll": "בגלילים", "bar": "במוטות"}
+
+
+def _likely_suppliers(job: Any, proposal: Any) -> list[str]:
+    """Who this order probably goes to: the suppliers whose lists price it,
+    then whom the job already ordered from, then the series' maker."""
+    names: list[str] = list(proposal.suppliers())
+    for order in reversed(getattr(job, "material_orders", []) or []):
+        if getattr(order, "supplier", "") and order.state.value != "cancelled":
+            names.append(order.supplier)
+    system_id = getattr(job, "system_id", "") or ""
+    if system_id:
+        try:
+            from ..systems.registry import manufacturer_hebrew
+
+            maker = manufacturer_hebrew(system_id.split("-")[0])
+        except Exception:  # noqa: BLE001 - no maker, nothing suggested
+            maker = ""
+        if maker and maker != system_id.split("-")[0]:
+            names.append(maker)
+    seen: set[str] = set()
+    return [n for n in names if n and not (n in seen or seen.add(n))]
+
+
 class MaterialOrderDialog(QDialog):
     """What to order for the job, from whom, by when — checked before it goes.
 
@@ -895,7 +921,12 @@ class MaterialOrderDialog(QDialog):
         from PySide6.QtWidgets import QDateEdit, QTableWidget, QTableWidgetItem
 
         self.setWindowTitle(f"הזמנת חומר — {job.name}")
-        self.setMinimumSize(820, 560)
+        self.setMinimumSize(900, 640)
+        # Room for the whole order: a job's order is a dozen lines and more.
+        screen = self.screen().availableGeometry() if self.screen() else None
+        if screen is not None:
+            self.resize(min(1180, int(screen.width() * 0.8)),
+                        min(860, int(screen.height() * 0.85)))
         self._proposal = proposal
         self.choice = ""
         layout = QVBoxLayout(self)
@@ -905,11 +936,12 @@ class MaterialOrderDialog(QDialog):
         grid = FieldGrid()
         self.supplier = QComboBox()
         self.supplier.setEditable(True)
-        self.supplier.addItems(proposal.suppliers())
+        self.supplier.addItems(_likely_suppliers(job, proposal))
         self.supplier.lineEdit().setPlaceholderText("שם הספק")
         self.needed_by = QDateEdit()
         self.needed_by.setCalendarPopup(True)
         self.needed_by.setDisplayFormat("dd/MM/yyyy")
+        self.needed_by.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.needed_by.setDate(QDate.currentDate().addDays(7))
         self.note = QLineEdit()
         self.note.setPlaceholderText("הערה לספק: צבע, אספקה לאתר, איש קשר…")
@@ -937,7 +969,7 @@ class MaterialOrderDialog(QDialog):
                     line.description if line.description != line.code else "",
                     f"מוטות של ⁦{line.length_mm / 1000:g}⁩ מ׳" if line.unit == "bar" and line.length_mm
                     else f"גלילים של ⁦{line.length_mm / 1000:g}⁩ מ׳" if line.unit == "roll" and line.length_mm
-                    else f"ב{line.unit_hebrew}",
+                    else _UNIT_COLUMN.get(line.unit, ""),
                 ) if part)),
                 (4, f"⁦{line.unit_price:,.2f} ₪⁩" if line.unit_price > 0 else "אין במחירון"),
                 (5, line.supplier or "—"),
@@ -967,13 +999,16 @@ class MaterialOrderDialog(QDialog):
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
         warnings = list(proposal.warnings)
-        earlier = [o for o in getattr(job, "material_orders", []) if o.state.value != "cancelled"]
+        earlier = [o for o in getattr(job, "material_orders", [])
+                   if o.state.value != "cancelled" and o.lines]
         if earlier:
             warnings.insert(0, "כבר הוזמן לפרויקט: " + "; ".join(
-                f"{o.supplier} — ⁦{len(o.lines)}⁩ שורות ({o.state.hebrew})" for o in earlier
+                f"{o.supplier} — "
+                + ("שורה אחת" if len(o.lines) == 1 else f"⁦{len(o.lines)}⁩ שורות")
+                + f" ({o.state.hebrew})" for o in earlier
             ) + ". הכמויות כאן הן לכל הפרויקט — הורידו את מה שכבר הוזמן.")
         warnings.append("הזכוכית מוזמנת לפי מידה בנפרד, ממסך ״זכוכית״.")
-        hint = QLabel("\n".join(warnings))
+        hint = QLabel("\n".join(f"• {warning}" for warning in warnings))
         hint.setObjectName("Hint")
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -1075,7 +1110,11 @@ class MaterialOrderDialog(QDialog):
         bad = [self.table.item(r, 1).text() for r in range(self.table.rowCount())
                if self._quantity(r) is None]
         count = "שורה אחת" if len(lines) == 1 else f"⁦{len(lines)}⁩ שורות"
-        text = f"{count} · לפי המחירונים: ⁦{total:,.0f} ₪⁩ לפני מע״מ, אחרי ההנחה"
+        if lines and unpriced == len(lines):
+            text = f"{count} · אף שורה לא במחירון — הספק יתמחר"
+            unpriced = 0
+        else:
+            text = f"{count} · לפי המחירונים: ⁦{total:,.0f} ₪⁩ לפני מע״מ, אחרי ההנחה"
         if unpriced:
             text += (" · שורה אחת בלי מחיר במחירון" if unpriced == 1
                      else f" · ⁦{unpriced}⁩ שורות בלי מחיר במחירון") + " — הספק יתמחר"

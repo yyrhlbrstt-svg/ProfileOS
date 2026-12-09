@@ -36,6 +36,12 @@ from .rules import SystemRules, get_system_rules
 _log = get_logger("elements.builder")
 
 
+def _cell_name(key: tuple[int, int]) -> str:
+    """A cell as the shop says it, counted from one: ״שורה 1, פתח 2״."""
+    row, column = key
+    return f"שורה ⁦{row + 1}⁩, פתח ⁦{column + 1}⁩"
+
+
 def _hebrew_reason(reason: str | None) -> str:
     """The safety-glass reason in Hebrew, imported late to avoid a cycle."""
     from .feasibility import hebrew_safety_reason
@@ -388,6 +394,12 @@ class ElementBuilder:
     @timed("elements.build")
     def build(self, opening: Opening, *, sill_height: float = 0.0) -> ElementBuild:
         """Compute the full production package for ``opening``."""
+        if sill_height <= 0:
+            # The sill the opening was designed at, when it carries one.
+            try:
+                sill_height = float((opening.metadata or {}).get("sill_height", 0) or 0)
+            except (TypeError, ValueError):
+                sill_height = 0.0
         rules = self.rules or get_system_rules(opening.system_id)
         build = ElementBuild(opening=opening, rules=rules, provenance=self.provenance)
 
@@ -401,7 +413,7 @@ class ElementBuilder:
             rect = rects[cell.key]
             if rect.width <= 0 or rect.height <= 0:
                 build.warnings.append(
-                    f"תא {cell.key}: אין פתח אור "
+                    f"{_cell_name(cell.key)}: אין פתח אור "
                     f"(⁦{rect.width:.1f} × {rect.height:.1f}⁩ מ״מ) — החלוקות צפופות מדי."
                 )
                 continue
@@ -533,7 +545,7 @@ class ElementBuilder:
         build_up = self._resolve_glass(cell, opening, build)
         if build_up.total_thickness > rules.glass.max_glass_thickness:
             build.warnings.append(
-                f"תא {cell.key}: עובי הזכוכית ⁦{build_up.total_thickness:.0f}⁩ מ״מ, אבל "
+                f"{_cell_name(cell.key)}: עובי הזכוכית ⁦{build_up.total_thickness:.0f}⁩ מ״מ, אבל "
                 f"הסדרה מקבלת לכל היותר ⁦{rules.glass.max_glass_thickness:.0f}⁩ מ״מ."
             )
 
@@ -628,7 +640,7 @@ class ElementBuilder:
         inner_height = sash_height - 2.0 * face
         if inner_width <= 0 or inner_height <= 0:
             build.warnings.append(
-                f"תא {cell.key}: פרופיל הכנף לא משאיר פתח אור."
+                f"{_cell_name(cell.key)}: פרופיל הכנף לא משאיר פתח אור."
             )
             return Rect(rect.x, rect.y, max(inner_width, 1.0), max(inner_height, 1.0))
 
@@ -655,8 +667,8 @@ class ElementBuilder:
         entries = rules.hardware.get(group, [])
         if not entries and sash.opening_type.is_operable:
             build.warnings.append(
-                f"תא {cell_key}: אין כללי פרזול לסוג פתיחה "
-                f"״{sash.opening_type.value}״ בסדרה ״{rules.id}״."
+                f"{_cell_name(cell_key)}: אין כללי פרזול לסוג פתיחה "
+                f"״{sash.opening_type.label('he')}״ בסדרה ״⁦{rules.name or rules.id}⁩״."
             )
 
         for entry in entries:
@@ -710,7 +722,7 @@ class ElementBuilder:
 
         if asked and build is not None:
             build.warnings.append(
-                f"תא {cell.key}: הזכוכית ״{asked[0]}״ לא קיימת בקטלוג; "
+                f"{_cell_name(cell.key)}: הזכוכית ״{asked[0]}״ לא קיימת בקטלוג; "
                 f"נעשה שימוש ב-״{self.default_glass.id}״ במקומה. בדקו את המפרט "
                 "לפני הזמנה."
             )

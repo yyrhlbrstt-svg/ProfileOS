@@ -14,9 +14,16 @@ RATE_FIELDS: tuple[tuple[str, str, str], ...] = (
     ("hardware", "פרזול", "₪ ליחידה"),
     ("gasket_m", "אטמים", "₪ למטר"),
     ("labour_hour", "שעת עבודה במפעל", "₪ לשעה"),
+    # The accessories, quoted the way a shop quotes them — a shutter or a
+    # screen by its area, a sill or a trim by its length, fitted and complete.
+    ("shutter_m2", "תריס (כולל הכול)", "₪ למ״ר"),
+    ("screen_m2", "רשת (כולל הכול)", "₪ למ״ר"),
+    ("sill_m", "אדן (כולל קצוות ואטם)", "₪ למטר"),
+    ("trim_m", "פרופיל גימור", "₪ למטר"),
 )
 #: Rates that price material lines (the rest price something else).
-MATERIAL_KEYS = ("profile", "glass_m2", "hardware", "gasket_m")
+MATERIAL_KEYS = ("profile", "glass_m2", "hardware", "gasket_m", "shutter_m2", "screen_m2",
+                 "sill_m", "trim_m")
 
 
 def _entered() -> dict[str, float]:

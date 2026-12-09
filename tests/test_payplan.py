@@ -85,5 +85,7 @@ def test_the_message_asks_for_the_stage_that_is_due():
     text = balance_message(brand_name="אלומיניום לדוגמה", customer_name="משפחת לוי",
                            job_name="וילה", account=account,
                            stage=plan.current, due_now=plan.due_now)
-    assert "לתשלום עכשיו — שלב ״בחתימה״" in text
+    # Signing and the payment before installation are both open: the message
+    # asks for everything up to the stage reached, and says so.
+    assert "לתשלום עכשיו — עד שלב ״לפני התקנה״ (כולל)" in text
     assert "יתרת העבודה בסך הכול" in text

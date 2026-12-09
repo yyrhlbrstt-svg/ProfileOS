@@ -455,6 +455,13 @@ class QuoteDraft:
                 default_supplier=self.supplier,
                 fallback_rates=self.fallback_rates,
             )
+            # One quotation keeps one number through every reprice: the toast,
+            # the PDF and the WhatsApp message must name the same document.
+            kept_id = getattr(self, "_quote_id", "")
+            if kept_id:
+                variant.quotation.quote_id = kept_id
+            else:
+                self._quote_id = variant.quotation.quote_id
             variant.warnings = list(variant.quotation.warnings)
             if variant.finish.rate_per_kg and not variant.finish.provenance.may_be_cut_to:
                 variant.warnings.append(

@@ -46,6 +46,13 @@ class TestMessages:
         assert "2,122" in text and "₪" in text
         assert text.rstrip().endswith('דאדי בע"מ')
 
+    def test_quote_message_says_the_name_once_and_does_not_claim_an_attachment(self):
+        text = quote_message(brand_name="X", customer_name="משפחת לוי",
+                             job_name="משפחת לוי — רעננה", total=1000.0)
+        assert text.count("משפחת לוי") == 1
+        assert "עבור רעננה" in text
+        assert "מצורפת" not in text and "PDF" in text
+
     def test_quote_message_without_a_total_does_not_invent_one(self):
         text = quote_message(brand_name="X", total=None)
         assert "סה״כ" not in text

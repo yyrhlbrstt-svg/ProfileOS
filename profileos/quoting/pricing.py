@@ -250,6 +250,31 @@ _CATEGORY_RATE_KEYS = {
 _REFERENCE_GLASS_KG_M2 = 25.0
 
 
+def _accessory_rate(line: BomLine, rates: dict[str, float]) -> float | None:
+    """A whole accessory at the shop's all-in rate: by area for a shutter or
+    a screen, by length for a sill or a trim. Only the accessory's own line
+    (the one that knows its kind and size) is priced this way."""
+    kind = line.metadata.get("family") or line.metadata.get("kind")
+    if not kind:
+        return None
+    if kind in ("shutter", "screen"):
+        rate = rates.get(f"{kind}_m2")
+        area = line.metadata.get("area_m2")
+        if rate and isinstance(area, (int, float)) and area > 0:
+            return rate * area
+        return None
+    if kind in ("sill", "trim"):
+        rate = rates.get(f"{kind}_m")
+        size = str(line.metadata.get("size_mm", ""))
+        try:
+            width = float(size.split("x")[0])
+        except (TypeError, ValueError):
+            return None
+        if rate and width > 0:
+            return rate * width / 1000.0 * line.quantity
+    return None
+
+
 def _category_fallback(line: BomLine, rates: dict[str, float]) -> float | None:
     """A whole-category estimating rate, when no list prices the code.
 
@@ -286,6 +311,14 @@ def price_bom(
     total = 0.0
     unpriced: list[str] = []
     at_shop_rate = 0
+    # An accessory priced by the shop's own all-in rate (a shutter per m², a
+    # sill per metre) includes its cut lengths and small parts: those lines
+    # are part of it, not unpriced material.
+    all_in = {
+        ref for line in bom.lines
+        if line.category.value == "accessory" and _accessory_rate(line, fallback_rates) is not None
+        for ref in line.element_refs
+    }
 
     for line in bom.lines:
         supplier_price: float | None = None
@@ -331,6 +364,17 @@ def price_bom(
             supplier_price = fallback_rates[line.code] * line.quantity
             supplier_id = "shop-rate"
             at_shop_rate += 1
+
+        if supplier_price is None and line.category.value == "accessory":
+            supplier_price = _accessory_rate(line, fallback_rates)
+            if supplier_price is not None:
+                supplier_id = "shop-rate"
+                at_shop_rate += 1
+            elif not line.metadata.get("family") and set(line.element_refs) & all_in:
+                line.unit_price = 0.0
+                line.supplier_id = "included"
+                line.currency = bom.currency
+                continue
 
         if supplier_price is None:
             supplier_price = _category_fallback(line, fallback_rates)

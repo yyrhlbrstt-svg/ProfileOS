@@ -65,8 +65,10 @@ class PlanView:
 
     @property
     def current(self) -> StageDue | None:
-        """The stage the money is waiting on now, if any."""
-        for stage in self.stages:
+        """The stage the money is waiting on now, if any: the latest stage
+        reached with money open — after the installation that is the handover,
+        and the sum due covers every earlier stage still open too."""
+        for stage in reversed(self.stages):
             if stage.reached and stage.open > 0.5:
                 return stage
         return None

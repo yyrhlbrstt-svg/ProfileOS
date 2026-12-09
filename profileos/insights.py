@@ -1082,7 +1082,27 @@ def _price_lists(context: dict[str, Any], today: date) -> list[Insight]:
                 "התאריך — ושווה לשקול מול המזומנים שיתפסו עד שהלקוח משלם.",
                 "Projects", f"price-order:{latest.edition_id}",
             ))
+        # A price list nobody refreshed: quotations go out on prices that may
+        # have moved. Half a year is when a shop usually asks again.
+        since = (latest.valid_from or latest.received_on or "")[:10]
+        try:
+            age = (today - date.fromisoformat(since)).days
+        except ValueError:
+            age = 0
+        if age >= PRICE_LIST_STALE_DAYS:
+            months = age // 30
+            found.append(Insight(
+                "info",
+                f"המחירון של {name(latest.supplier)} מלפני ⁦{months}⁩ חודשים",
+                f"בתוקף מ־⁦{date.fromisoformat(since):%d/%m/%Y}⁩. כדאי לבקש מהספק מחירון "
+                "עדכני — ההצעות מתומחרות לפיו. מחירון חדש נקלט במסך קטלוג ← מחירוני ספקים.",
+                "Catalogue", f"price-age:{latest.edition_id}:{months}",
+            ))
     return found
+
+
+#: A supplier's price list this old is worth asking about again.
+PRICE_LIST_STALE_DAYS = 180
 
 
 def _material(context: dict[str, Any], today: date) -> list[Insight]:

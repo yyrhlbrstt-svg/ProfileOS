@@ -260,11 +260,22 @@ def build(folder: Path, *, today: date | None = None) -> Path:
     record_check(building, marks[:2], ok=True, on=today - timedelta(days=2))
     record_check(building, [marks[2]], ok=False, note="טיח בתוך המשקוף בקומה ב׳",
                  on=today - timedelta(days=2))
-    building.material_orders.append(MaterialOrder(
-        supplier="קליל", ordered_on=(today - timedelta(days=4)).isoformat()))
+    # Orders that were really placed: the profiles of the job, line by line,
+    # as the material-order page would have sent them.
+    from .projects.materials import propose, to_order
+
+    def placed(job: Any, days_ago: int) -> Any:
+        try:
+            lines = [line for line in propose(job).lines if line.unit == "bar"]
+            order = to_order(lines, supplier="קליל")
+        except Exception:  # noqa: BLE001 - a sample without lines is still a sample
+            order = MaterialOrder(supplier="קליל")
+        order.ordered_on = (today - timedelta(days=days_ago)).isoformat()
+        return order
+
+    building.material_orders.append(placed(building, 4))
     production = jobs["J-2026-0148"]
-    production.material_orders.append(MaterialOrder(
-        supplier="קליל", ordered_on=(today - timedelta(days=20)).isoformat()))
+    production.material_orders.append(placed(production, 20))
     jobs["J-2026-0141"].snags.append(Snag(description="ידית בחדר הילדים נתקעת"))
 
     for job in jobs.values():
@@ -284,6 +295,21 @@ def build(folder: Path, *, today: date | None = None) -> Path:
         if count % 2 == 0:
             floor.scan(item.item_id, Stage.MACHINED, operator="משה", station="CNC")
     save_work_order(floor, production.job_id, store)
+
+    # The sample shop's supplier folder, under watch: the agents' card shows
+    # a check that ran, not an empty promise.
+    from .catalogue.watch import Kind as WatchKind
+    from .catalogue.watch import check_all, default_watch
+
+    supplier_folder = Path(folder) / "ספקים" / "קליל"
+    supplier_folder.mkdir(parents=True, exist_ok=True)
+    try:
+        watch = default_watch()
+        watch.add(WatchKind.FOLDER, str(supplier_folder), supplier="קליל")
+        watch.save()
+        check_all(only_due=False)
+    except Exception:  # noqa: BLE001 - the showroom stands without its watch
+        pass
 
     agenda = default_agenda()
     # Visits on the shop's working days only: nobody installs on Shabbat.

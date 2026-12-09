@@ -318,6 +318,8 @@ class HomePage(Page):
         ("Quotation", "הצעת מחיר", "quote"),
         ("Shop floor", "ייצור", "work_order"),
     )
+    #: Steps a job can go without: they are shown, never pointed at.
+    OPTIONAL_STEPS = ("Profile", "Machining")
 
     def build(self) -> None:
         from ..branding import active_brand
@@ -521,7 +523,12 @@ class HomePage(Page):
         side_column = QVBoxLayout(side)
         side_column.setContentsMargins(0, 0, 0, 0)
         side_column.setSpacing(METRICS.space(4))
-        for part in (today, self.learning_card, pipeline, actions):
+        # The agents: what ran on its own, when, and what it found.
+        self.agents_card = Card("הסוכנים שעובדים בשבילכם")
+        self.agents_box = QVBoxLayout()
+        self.agents_box.setSpacing(METRICS.space(2))
+        self.agents_card.add_layout(self.agents_box)
+        for part in (today, self.agents_card, self.learning_card, pipeline, actions):
             side_column.addWidget(part)
         side_column.addStretch(1)
         wide = QWidget()
@@ -678,6 +685,52 @@ class HomePage(Page):
             box.addWidget(detail)
             self.learning_grid.addWidget(cell, index, 0)
         self.learning_card.setVisible(True)
+
+    def show_agents(self) -> None:
+        """One line per agent: what it did, and what came of it."""
+        from ..agents import reports
+
+        try:
+            from ..projects import default_store
+
+            jobs = list(default_store().all())
+        except Exception:  # noqa: BLE001 - the card says less, the page opens
+            jobs = []
+        window = self.window()
+        last = window._last_backup_day() if hasattr(window, "_last_backup_day") else None
+        while self.agents_box.count():
+            item = self.agents_box.takeAt(0)
+            gone = item.widget()
+            if gone is not None:
+                gone.hide()
+                gone.setParent(None)
+                gone.deleteLater()
+        for report in reports(insights=list(self._insights), jobs=jobs, last_backup=last):
+            row = QWidget()
+            row.setObjectName("AgentRow")
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, METRICS.space(1), 0, METRICS.space(1))
+            line.setSpacing(METRICS.space(3))
+            dot = QLabel("●")
+            dot.setObjectName("AgentDot")
+            dot.setProperty("state", report.state)
+            line.addWidget(dot, 0, Qt.AlignmentFlag.AlignTop)
+            words = QVBoxLayout()
+            words.setSpacing(0)
+            name = QLabel(report.name)
+            name.setObjectName("AgentName")
+            did = QLabel(f"{report.did} — {report.found}")
+            did.setObjectName("InsightDetail")
+            did.setWordWrap(True)
+            words.addWidget(name)
+            words.addWidget(did)
+            line.addLayout(words, 1)
+            if report.page and report.state == "attention":
+                go = QPushButton("טפל")
+                go.setObjectName("Ghost")
+                go.clicked.connect(lambda _c=False, page=report.page: self._go(page))
+                line.addWidget(go, 0, Qt.AlignmentFlag.AlignVCenter)
+            self.agents_box.addWidget(row)
 
     def scan_insights(self) -> None:
         from ..insights import dismissed, scan
@@ -1131,7 +1184,9 @@ class HomePage(Page):
             late = register.overdue()
             self.business.set(
                 "service", f"⁦{len(open_calls)}⁩",
-                f"⁦{len(late)}⁩ חרגו מזמן התגובה" if late else "פתוחות",
+                ("אחת חרגה מזמן התגובה" if len(late) == 1
+                 else f"⁦{len(late)}⁩ חרגו מזמן התגובה") if late
+                else ("פתוחה" if len(open_calls) == 1 else "פתוחות"),
             )
         except Exception:  # noqa: BLE001
             self.business.set("service", "—", "")
@@ -1277,6 +1332,7 @@ class HomePage(Page):
         self.show_hero()
         self.show_business()
         self.scan_insights()
+        self.show_agents()
         self.show_learning()
         self.show_readiness()
         self.show_today()
@@ -1308,6 +1364,11 @@ class HomePage(Page):
             if done:
                 state = "done"
                 button.setText(f"✓ {hebrew}")
+            elif page_title in self.OPTIONAL_STEPS:
+                # A profile drawing and a CNC programme are for the shops that
+                # use them: never "the next step" a job is waiting on.
+                state = "pending"
+                button.setText(hebrew)
             elif not active_seen:
                 state, active_seen, active_hebrew = "active", True, hebrew
                 button.setText(hebrew)
@@ -1318,7 +1379,16 @@ class HomePage(Page):
             button.style().unpolish(button)
             button.style().polish(button)
 
-        if not active_seen:
+        work_order = getattr(self.session, "work_order", None)
+        floor_open = [item for item in (getattr(work_order, "items", None) or [])
+                      if getattr(item.stage, "value", item.stage)
+                      not in ("inspected", "shipped", "scrapped")]
+        if not active_seen and floor_open:
+            # Planned to the end, not yet made: the floor says how far it is.
+            total = len(work_order.items)
+            self.next_label.setText(
+                f"בייצור: <b>⁦{len(floor_open)}⁩ מתוך ⁦{total}⁩</b> פריטים עוד לא עברו בדיקה.")
+        elif not active_seen:
             self.next_label.setText("כל שלבי הקו הושלמו — העבודה בדרך למשלוח.")
         else:
             self.next_label.setText(f"הצעד הבא: <b>{active_hebrew}</b>")
@@ -1335,7 +1405,7 @@ class HomePage(Page):
             _log.exception("Could not read the job store for the dashboard")
         self.recent_table.set_rows([
             [job.job_id, job.name, job.customer_name or "—",
-             job.status.hebrew, job.updated]
+             job.status.hebrew, _short_date(job.updated)]
             for job in self._recent
         ])
 
@@ -1762,7 +1832,7 @@ class ProjectsPage(Page):
         else:
             lines.append(f"סטטוס: {job.status.hebrew}")
         if job.quote_total:
-            lines.append(f"הצעה אחרונה: ⁦{job.quote_total:,.0f} ₪⁩ ({job.quoted_on})")
+            lines.append(f"הצעה אחרונה: ⁦{job.quote_total:,.0f} ₪⁩ (⁦{_short_date(job.quoted_on)}⁩)")
         orders = [o for o in job.material_orders if o.state.value != "cancelled"]
         if orders:
             ordered = sum(o.total for o in orders)
@@ -2627,7 +2697,8 @@ class ProjectsPage(Page):
             self.report(exc, "השמירה נכשלה — העבודה עדיין על המסך, נסה שוב")
             return
         self.refresh()
-        self.status(f"נשמרו ⁦{job.opening_count}⁩ פתחים בפרויקט ⁦{job.job_id}⁩")
+        self.status(("נשמר פתח אחד" if job.opening_count == 1
+                     else f"נשמרו ⁦{job.opening_count}⁩ פתחים") + f" בפרויקט ⁦{job.job_id}⁩")
 
     def advance_status(self) -> None:
         from ..projects import JobStatus
@@ -2673,10 +2744,20 @@ class ProjectsPage(Page):
                 settle_chases(job.job_id, won=target is JobStatus.WON, reason=reason)
             except Exception as exc:  # noqa: BLE001 - the status is saved either way
                 self.report(exc, "הסטטוס עודכן, אבל משימות המעקב על ההצעה לא נסגרו")
+        closed = 0
+        if target is JobStatus.INSTALLED:
+            # The windows are in: the installation visit on the calendar is done.
+            try:
+                from ..projects.agenda import default_agenda
+
+                closed = default_agenda().close_installations(job.job_id)
+            except Exception as exc:  # noqa: BLE001 - the status is saved either way
+                self.report(exc, "הסטטוס עודכן, אבל ביקור ההתקנה ביומן לא סומן כבוצע")
         if self.session.job is not None and self.session.job.job_id == job.job_id:
             self.session.set_job(job)
         self.refresh()
-        self.status(f"{job.job_id} עודכן ל{target.hebrew}")
+        self.status(f"{job.job_id} עודכן ל{target.hebrew}"
+                    + (" · ביקור ההתקנה ביומן סומן כבוצע" if closed else ""))
 
     def _last_sent_revision(self, job_id: str) -> int:
         try:
@@ -3177,7 +3258,7 @@ class ProjectsPage(Page):
                 # extras — the same figure the home page, reports and account use.
                 (lambda value: f"⁦{value:,.0f} ₪⁩" if value else "—")(
                     job_account(job, ()).total_net),
-                job.updated,
+                _short_date(job.updated),
                 job.trade.hebrew,
                 self._owed_cell(job, cheques, job_account),
             ])
@@ -3655,6 +3736,9 @@ class ElementPage(Page):
             self.glass.addItem(f"U \u2066{unit.u_value():.2f}\u2069 — {kind} \u2066{unit.describe()}\u2069", key)
             self.glass.setItemData(self.glass.count() - 1, unit.describe(), Qt.ItemDataRole.ToolTipRole)
         self.glass.setCurrentIndex(min(1, self.glass.count() - 1))
+        # A door is glazed in safety glass and stands on its threshold: the
+        # form starts it so, rather than letting it fail its own check.
+        self.kind.currentIndexChanged.connect(self._kind_defaults)
         # The whole build-up and its U value, never cut to "J ·".
         self.glass.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
 
@@ -3952,6 +4036,23 @@ class ElementPage(Page):
             self.status(
                 f"שים לב: {template.price_line()}"
             )
+
+    #: Kinds that reach the floor: tempered glass on both panes, no window sill.
+    FULL_HEIGHT_KINDS = ("door", "sliding_unit", "shopfront")
+
+    def _kind_defaults(self) -> None:
+        """Defaults that follow the kind — only over the form's own defaults,
+        never over a choice the person made."""
+        if self.kind.currentData() not in self.FULL_HEIGHT_KINDS:
+            return
+        if self.glass.currentData() == "dgu-6-16-4":
+            index = self.glass.findData("dgu-6-16-6")
+            if index >= 0:
+                self.glass.setCurrentIndex(index)
+        if self.sill.currentData() == "aluminium":
+            index = self.sill.findData("none")
+            if index >= 0:
+                self.sill.setCurrentIndex(index)
 
     def _shape_changed(self) -> None:
         """Only ask for the figures the chosen shape actually needs."""
@@ -4357,6 +4458,9 @@ class ElementPage(Page):
                 rise=self.rise.value() or None,
             )
             opening.metadata["accessories"] = self._fittings()
+            # The sill travels with the opening: the quotation and the material
+            # order rebuild it, and the safety-glass check needs it there too.
+            opening.metadata["sill_height"] = float(self.sill_height.value())
             if self.location.text().strip() or self.floor.value():
                 opening.metadata["place"] = {
                     "location": self.location.text().strip(),
@@ -4454,10 +4558,11 @@ class ElementPage(Page):
             if shaped is not None else ""
         )
         self.header.set_subtitle(
-            f"{opening.name}: \u2066{opening.width:.0f} × {opening.height:.0f}\u2069 מ״מ · "
+            f"\u2066{opening.name}\u2069: \u2066{opening.width:.0f} × {opening.height:.0f}\u2069 מ״מ · "
             f"{shape_note}"
             f"רשת \u2066{opening.column_count}×{opening.row_count}\u2069 · "
-            f"{len(self.session.builds)} פתחים בפרויקט"
+            + ("פתח אחד בפרויקט" if len(self.session.builds) == 1
+               else f"\u2066{len(self.session.builds)}\u2069 פתחים בפרויקט")
         )
         self.status(f"נבנה {opening.name}")
 
@@ -4720,7 +4825,8 @@ class DrawingsPage(Page):
             "revision": (info.revision, "לאישור"),
         })
         self.stamp.setText("  ·  ".join(package.stamps) if package.stamps else "")
-        self.status(f"הופקו {len(package.sheets)} גיליונות")
+        self.status("הופק גיליון אחד" if len(package.sheets) == 1
+                    else f"הופקו ⁦{len(package.sheets)}⁩ גיליונות")
 
     def _show_sheet(self) -> None:
         """Render the chosen sheet into the preview."""
@@ -4945,7 +5051,8 @@ class NestingPage(Page):
             self._show_profile(self.profile.currentText())
 
         self.status(
-            f"{report.total_bars} מוטות בניצולת {report.overall_yield_pct:.2f}% "
+            ("מוט אחד" if report.total_bars == 1 else f"\u2066{report.total_bars}\u2069 מוטות")
+            + f" בניצולת \u2066{report.overall_yield_pct:.2f}%\u2069 "
             f"תוך \u2066{report.solve_time_s:.2f}\u2069 שניות"
         )
 
@@ -5877,10 +5984,10 @@ class QuotePage(Page):
         customer = base.with_suffix(".customer.html")
         internal = base.with_suffix(".internal.html")
         try:
-            customer_html = render_quotation(self.draft, language=self.session.language)
+            customer_html = render_quotation(self.draft, language=self.session.language, job=self.session.job)
             atomic_write_text(customer, customer_html)
             atomic_write_text(
-                internal, render_quotation(self.draft, language=self.session.language, internal=True)
+                internal, render_quotation(self.draft, language=self.session.language, internal=True, job=self.session.job)
             )
         except Exception as exc:  # noqa: BLE001 - said, and nothing is recorded on the job
             self.report(exc, "מסמכי ההצעה לא נשמרו — שום דבר לא נרשם בפרויקט")
@@ -5929,10 +6036,20 @@ class QuotePage(Page):
             return
         quote = self.draft.quotation
         folder = self._quote_folder()
+        # The name the customer sees in the chat: what it is and for whom.
+        import re
+
+        who = re.sub(r'[\\/:*?"<>|]+', " ", getattr(self.session.job, "customer_name", "")
+                     or self.draft.customer or "").strip()
+        name = f"הצעת מחיר {who} {quote.quote_id}".replace("  ", " ") if who else f"הצעת מחיר {quote.quote_id}"
+        self.status("מפיק PDF של ההצעה…")
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.processEvents()
         try:
             pdf = html_to_pdf(
-                render_quotation(self.draft, language=self.session.language),
-                folder / f"{quote.quote_id}.pdf",
+                render_quotation(self.draft, language=self.session.language, job=self.session.job),
+                folder / f"{name}.pdf",
             )
         except Exception as exc:  # noqa: BLE001
             self.report(exc, "לא ניתן להפיק PDF")
@@ -5947,7 +6064,7 @@ class QuotePage(Page):
             customer_name=getattr(job, "customer_name", "") or self.draft.customer,
             job_name=getattr(job, "name", "") or self.draft.project_name,
             quote_id=quote.quote_id,
-            total=self.draft.totals()["gross"],
+            total=self._agreed_gross(job),
             currency=quote.currency,
             valid_days=quote.policy.valid_days,
             phone=brand.phone or "",
@@ -5958,6 +6075,18 @@ class QuotePage(Page):
             f"נשמר {pdf.name} — גרור אותו לצ׳אט שנפתח"
             + ("" if whatsapp_number(phone) else " (ללקוח אין טלפון נייד בתיק — בחר צ׳אט)")
         )
+
+    def _agreed_gross(self, job: Any) -> float:
+        """What the customer is told the job comes to. Once the job is won,
+        the agreed price (with approved extras), never a fresh recomputation
+        that a reprint of the quotation happened to produce."""
+        from ..projects import JobStatus
+        from ..projects.account import job_account
+
+        if job is not None and job.quote_total and job.status in (
+                JobStatus.WON, JobStatus.IN_PRODUCTION, JobStatus.INSTALLED):
+            return job_account(job, ()).total_gross
+        return self.draft.totals()["gross"]
 
     def _record_revision(self, job: Any) -> str:
         """Keep the version that went to the customer: a new one when the
@@ -6056,8 +6185,13 @@ class QuotePage(Page):
                 )
                 if extra.job_line_id:
                     values["line_id"] = extra.job_line_id
-                issued.append(JobLine(**values))
+                line = JobLine(**values)
+                # The draft learns the line it became: the next issue of the
+                # same quotation replaces it instead of adding it a second time.
+                extra.job_line_id = line.line_id
+                issued.append(line)
             job.lines = kept + issued
+            self.draft.loaded_line_ids = set(replaced) | {line.line_id for line in issued}
             if job.status is JobStatus.ENQUIRY:
                 job.advance(JobStatus.QUOTED, "הצעה הופקה מהמערכת")
             store.save(job)
@@ -6774,7 +6908,8 @@ class GlassPage(Page):
         for warning in report.warnings:
             self.status(warning)
         self.status(
-            f"{report.sheet_count} לוחות בניצולת {report.yield_pct:.2f}%"
+            ("לוח אחד" if report.sheet_count == 1 else f"\u2066{report.sheet_count}\u2069 לוחות")
+            + f" בניצולת \u2066{report.yield_pct:.2f}%\u2069"
         )
 
     def _show_material(self, material: str) -> None:
@@ -8461,11 +8596,20 @@ class DeliveryPage(Page):
 
         units = units_from_builds(builds)
         packing = pack(units, vehicle_name=self.vehicle.currentData())
+        # Not today by default: after the shop floor finishes this job.
+        start, start_note = None, ""
+        try:
+            from ..promise import install_start
+
+            start, start_note = install_start(self.session.job, self.session.work_order)
+        except Exception:  # noqa: BLE001 - the plan still stands from the next day
+            _log.exception("Could not date the installation from production")
         plan = plan_installation(
             units,
             crew=Crew(name="צוות א׳", people=self.crew_size.value()),
             condition=SiteCondition(self.condition.currentData()),
             access=Access(self.access.currentData()),
+            start=start,
         )
 
         rows: list[list[Any]] = []
@@ -8493,7 +8637,7 @@ class DeliveryPage(Page):
             numeric_columns=(0, 2, 3),
         )
 
-        notes = [load.describe() for load in packing.loads]
+        notes = ([start_note] if start_note else []) + [load.describe() for load in packing.loads]
         notes.extend(packing.warnings)
         notes.extend(plan.warnings)
         self.delivery_notes.setPlainText("\n".join(f"• {note}" for note in notes))

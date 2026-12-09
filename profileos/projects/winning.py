@@ -20,9 +20,18 @@ def win(job: Any, *, revision: int = 0, note: str = "") -> Any:
         job.accepted_revision = revision
     # What a window cannot be made without: asked for now, in one list,
     # not discovered when the bars are on the saw.
+    # Only what the job does not already say: a colour and a glass chosen on
+    # every opening of the quotation are not asked for again.
     if not job.waiting_for and job.trade.value == "aluminium":
+        openings = list(getattr(getattr(job, "schedule", None), "openings", None) or [])
+        known = {
+            "colour": bool(openings) and all(getattr(o, "finish", None) for o in openings),
+            "glass_choice": bool(openings) and all(getattr(o, "glass_spec_id", None)
+                                                   for o in openings),
+        }
         job.waiting_for = [CustomerNeed(need=kind)
-                           for kind in ("measurement", "colour", "glass_choice")]
+                           for kind in ("measurement", "colour", "glass_choice")
+                           if not known.get(kind)]
     return job
 
 

@@ -167,6 +167,21 @@ class Agenda(MergingBook):
             item.done = done
             self.save()
 
+    def close_installations(self, job_id: str) -> int:
+        """A job installed: its open installation visits are done. Returns how many.
+
+        Past and future alike — once the windows are in, no crew goes again
+        for the same installation (a service visit is booked as one).
+        """
+        closing = [item for item in self._items.values()
+                   if item.job_id == job_id and not item.done
+                   and item.kind is VisitKind.INSTALLATION]
+        for item in closing:
+            item.done = True
+        if closing:
+            self.save()
+        return len(closing)
+
     def move(self, appointment_id: str, to: date, time: str | None = None) -> None:
         item = self._items.get(appointment_id)
         if item is None:
@@ -299,8 +314,13 @@ def clashes(visits: Iterable[Appointment], start: date, days: int = 14) -> list[
     for (day, crew), booked in sorted(by_crew.items(), key=lambda item: item[0]):
         if len(booked) > 1:
             found.append(Clash(day, crew, tuple(booked),
-                               f"הצוות של {crew} נשלח ל־⁦{len(booked)}⁩ עבודות באותו יום"))
+                               f"{_crew_phrase(crew)} נשלח ל־⁦{len(booked)}⁩ עבודות באותו יום"))
     return sorted(found, key=lambda clash: clash.on)
+
+
+def _crew_phrase(crew: str) -> str:
+    """״צוות א׳״ as it is, ״יוסי״ as ״הצוות של יוסי״ — never ״הצוות של צוות א׳״."""
+    return crew if crew.strip().startswith("צוות") else f"הצוות של {crew}"
 
 
 def default_agenda() -> Agenda:

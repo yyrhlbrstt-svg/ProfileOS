@@ -32,7 +32,9 @@ _log = get_logger("projects.materials")
 
 #: Units as an order is read at the supplier's counter.
 UNIT_HEBREW = {"bar": "מוטות", "m": "מ׳", "pc": "יח׳", "m2": "מ״ר", "kg": "ק״ג", "set": "סט",
-               "roll": "גלילים"}
+               "roll": "גלילים", "pair": "זוגות"}
+#: One of a thing is said in the singular: ״מוט אחד״, not ״1 מוטות״.
+UNIT_HEBREW_ONE = {"bar": "מוט", "roll": "גליל", "pair": "זוג"}
 
 #: The engine's names for what it adds, as a supplier's counter says them.
 HEBREW_NAMES = {
@@ -43,6 +45,17 @@ HEBREW_NAMES = {
     "Sash gasket": "גומיית כנף",
     "Sash weatherstrip": "גומיית אטימה לכנף",
     "Additional hinge for tall sash": "ציר נוסף לכנף גבוהה",
+    "Corner drive": "מעביר פינה",
+    "Door handle set": "סט ידיות לדלת",
+    "Door hinge": "ציר דלת",
+    "Espagnolette lock": "מנעול אספניולט",
+    "Euro cylinder": "צילינדר",
+    "Friction hinge pair": "זוג צירי חיכוך",
+    "Multi-point lock": "מנעול רב-בריחי",
+    "Sliding handle": "ידית הזזה",
+    "Sliding roller": "גלגלת הזזה",
+    "Tilt-and-turn gear set": "סט פרזול נטוי-פתוח",
+    "Window handle": "ידית חלון",
 }
 
 
@@ -55,6 +68,19 @@ def hebrew_name(text: str) -> str:
 
 #: What is not ordered from here: glass is ordered to size from its own page.
 LEFT_OUT = ("glass",)
+
+
+#: A profile's job, for the codes the engine makes up when no catalogue names it.
+_ROLE_HEBREW = {"FRAME": "משקוף", "SASH": "כנף", "MULLION": "עמוד", "TRANSOM": "קורה",
+                "BEAD": "סרגל זיגוג", "INTERLOCK": "אינטרלוק", "THRESHOLD": "סף"}
+
+
+def _placeholder_name(code: str) -> str:
+    """``TYPICAL-CASEMENT-FRAME`` → ״פרופיל משקוף (בלי מק״ט ספק)״; a real code → ״״."""
+    if not (code.startswith("TYPICAL-") or code.startswith("GEN-")):
+        return ""
+    role = _ROLE_HEBREW.get(code.rsplit("-", 1)[-1])
+    return f"פרופיל {role} (בלי מק״ט ספק)" if role else "פרופיל (בלי מק״ט ספק)"
 
 
 def build_job(job: Any) -> tuple[list[Any], list[str]]:
@@ -101,6 +127,8 @@ class ProposedLine:
 
     @property
     def unit_hebrew(self) -> str:
+        if self.quantity == 1 and self.unit in UNIT_HEBREW_ONE:
+            return UNIT_HEBREW_ONE[self.unit]
         return UNIT_HEBREW.get(self.unit, self.unit)
 
     def describe(self) -> str:
@@ -108,10 +136,10 @@ class ProposedLine:
         quantity = f"{self.quantity:g}"
         what = f" {self.description}" if self.description and self.description != self.code else ""
         if self.unit == "bar" and self.length_mm:
-            return (f"⁦{quantity}⁩ מוטות ⁦{self.code}⁩{what} — אורך "
+            return (f"⁦{quantity}⁩ {self.unit_hebrew} ⁦{self.code}⁩{what} — אורך "
                     f"⁦{self.length_mm / 1000:g}⁩ מ׳")
         if self.unit == "roll" and self.length_mm:
-            return (f"⁦{quantity}⁩ גלילים ⁦{self.code}⁩{what} — גליל של "
+            return (f"⁦{quantity}⁩ {self.unit_hebrew} ⁦{self.code}⁩{what} — גליל של "
                     f"⁦{self.length_mm / 1000:g}⁩ מ׳")
         return f"⁦{quantity}⁩ {self.unit_hebrew} ⁦{self.code}⁩{what}"
 
@@ -278,9 +306,10 @@ def _add_profiles(proposal: "Proposal", items: list[Any], name: str, *,
         report = None
     if by_setting and report is not None:
         proposal.warnings.append(
-            f"אורך המוט ⁦{general / 1000:g}⁩ מ׳ לפי הגדרת המפעל, כי המחירון לא אומר אותו: "
-            + ", ".join(f"⁦{pid}⁩" for pid in by_setting[:6])
-            + " — ודאו מול הספק, או הזינו אורך מוט במחירון."
+            (f"אורך המוט ⁦{general / 1000:g}⁩ מ׳ לפי הגדרת המפעל"
+             + (" לפרופיל אחד" if len(by_setting) == 1
+                else f" ל־⁦{len(by_setting)}⁩ פרופילים")
+             + ", כי המחירון לא אומר אותו — ודאו מול הספק, או הזינו אורך מוט במחירון.")
         )
     if report is not None:
         for profile_id, failure in report.failures.items():
@@ -289,7 +318,8 @@ def _add_profiles(proposal: "Proposal", items: list[Any], name: str, *,
             lengths_used = Counter(round(layout.stock_length) for layout in result.layouts
                                    if not layout.is_remnant)
             for length, bars in sorted(lengths_used.items()):
-                line = ProposedLine("profile", profile_id, "", float(bars), "bar", float(length))
+                line = ProposedLine("profile", profile_id, _placeholder_name(profile_id),
+                                    float(bars), "bar", float(length))
                 line.length_source = length_by.get(profile_id, "")
                 price_line(line, mass_per_metre=weights, supplier=chosen.get(profile_id))
                 proposal.lines.append(line)
@@ -311,6 +341,12 @@ def _add_profiles(proposal: "Proposal", items: list[Any], name: str, *,
                     + (" ועוד" if len(used) > 6 else "")
                     + ". עם רישום ההזמנה הן נשמרות בצד לפרויקט הזה."
                 )
+    stand_ins = sorted({line.code for line in proposal.lines
+                        if line.category == "profile" and _placeholder_name(line.code)})
+    if stand_ins:
+        proposal.warnings.insert(0, (
+            "לסדרה עוד אין מק״טים של ספק — הפרופילים רשומים בשם התפקיד שלהם. "
+            "כתבו בהערה את הסדרה והגוון, או טענו את קטלוג הסדרה לפני השליחה."))
     if any(getattr(line, "by_weight", False) for line in proposal.lines):
         proposal.warnings.append(
             "חלק מהפרופילים מתומחרים לפי ק״ג, במשקל למטר שבקטלוג הספק. המשקל "
@@ -545,10 +581,10 @@ def order_message(order: Any, *, brand_name: str, job: Any) -> str:
     for line in order.lines:
         quantity = f"{line.quantity:g}"
         what = f" {line.description}" if line.description and line.description != line.code else ""
-        if line.unit == "מוטות" and line.length_mm:
-            lines.append(f"• ⁦{quantity}⁩ מוטות ⁦{line.code}⁩{what} — ⁦{line.length_mm / 1000:g}⁩ מ׳")
-        elif line.unit == "גלילים" and line.length_mm:
-            lines.append(f"• ⁦{quantity}⁩ גלילים ⁦{line.code}⁩{what} — גליל של "
+        if line.unit in ("מוטות", "מוט") and line.length_mm:
+            lines.append(f"• ⁦{quantity}⁩ {line.unit} ⁦{line.code}⁩{what} — ⁦{line.length_mm / 1000:g}⁩ מ׳")
+        elif line.unit in ("גלילים", "גליל") and line.length_mm:
+            lines.append(f"• ⁦{quantity}⁩ {line.unit} ⁦{line.code}⁩{what} — גליל של "
                          f"⁦{line.length_mm / 1000:g}⁩ מ׳")
         else:
             lines.append(f"• ⁦{quantity}⁩ {line.unit} ⁦{line.code}⁩{what}")

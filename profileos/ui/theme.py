@@ -1050,6 +1050,11 @@ QPushButton#Danger {{ color: {p.danger}; border-color: {_soft(p.danger, 0.45)}; 
 QPushButton#Danger:hover {{ background: {_soft(p.danger, 0.08)}; }}
 #Viewer3DHost {{ border: 1px solid {sheet_line}; border-radius: 14px; }}
 QWidget#Bento, QWidget#Bento > QWidget {{ background: transparent; }}
+QWidget#AgentRow {{ background: transparent; border-bottom: 1px solid {sheet_line}; }}
+QLabel#AgentName {{ font-weight: 600; color: {p.text}; }}
+QLabel#AgentDot {{ color: {p.success}; font-size: 10px; padding-top: 4px; }}
+QLabel#AgentDot[state="attention"] {{ color: {p.warning}; }}
+QLabel#AgentDot[state="idle"] {{ color: {p.text_faint}; }}
 QLabel#FormSection {{
     color: {p.text_muted}; font-size: {m.font_size}px; font-weight: 600;
     padding-top: {m.space(4)}px; border-top: 1px solid {sheet_line}; margin-top: {m.space(2)}px;
