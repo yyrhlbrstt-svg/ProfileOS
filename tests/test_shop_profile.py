@@ -235,3 +235,18 @@ def test_the_dialog_keeps_answers_on_close_and_reopens_where_it_stopped(fresh, q
     assert again.pages.currentIndex() == workshop and "⁦9.5⁩" in again.problem.text()
     again.next_step()
     assert again.pages.currentIndex() == workshop + 1
+
+
+def test_a_long_whatsapp_message_goes_by_the_clipboard_whole(qapp, monkeypatch):
+    from PySide6.QtGui import QDesktopServices, QGuiApplication
+
+    from profileos.ui import widgets
+
+    opened: list[str] = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    assert widgets.open_whatsapp("050-1234567", "שלום") is True
+    assert "text=" in opened[-1]
+    long_text = "שאלון היכרות\n" + "תשובה ארוכה מאוד. " * 300
+    assert widgets.open_whatsapp("", long_text) is False
+    assert QGuiApplication.clipboard().text() == long_text
+    assert len(opened[-1]) < widgets.WHATSAPP_LINK_LIMIT

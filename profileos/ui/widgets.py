@@ -768,3 +768,35 @@ def reposition_toasts(window: QWidget) -> None:
         toast.move(METRICS.space(6), y)
         toast.raise_()
         y -= METRICS.space(1)
+
+
+#: A link longer than this may be cut on its way to WhatsApp (Windows hands
+#: URLs to the browser through a ~2,000-character door). Hebrew is six
+#: characters a letter once in a link.
+WHATSAPP_LINK_LIMIT = 1900
+
+
+def open_whatsapp(phone: str | None, message: str, parent: QWidget | None = None) -> bool:
+    """Open WhatsApp with ``message`` typed in; a long one goes by the clipboard.
+
+    Returns True when the message went whole in the link, False when it was
+    copied for pasting — and then the person is told so, never left with half
+    a message.
+    """
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices, QGuiApplication
+
+    from ..sharing import whatsapp_link
+
+    link = whatsapp_link(phone, message)
+    if len(link) <= WHATSAPP_LINK_LIMIT:
+        QDesktopServices.openUrl(QUrl(link))
+        return True
+    QGuiApplication.clipboard().setText(message)
+    QDesktopServices.openUrl(QUrl(whatsapp_link(phone, "")))
+    if parent is not None:
+        try:
+            show_toast(parent.window(), "ההודעה ארוכה, ולכן הועתקה. בוואטסאפ: הדביקו (Ctrl+V) ושלחו.")
+        except Exception:  # noqa: BLE001 - the clipboard holds it either way
+            pass
+    return False

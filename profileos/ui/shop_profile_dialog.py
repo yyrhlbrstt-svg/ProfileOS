@@ -371,9 +371,9 @@ class ShopProfileDialog(QDialog):
         self.problem.setText("הסיכום הועתק — אפשר להדביק בוואטסאפ או במייל.")
 
     def send(self) -> None:
-        from ..sharing import whatsapp_link
+        from .widgets import open_whatsapp
 
-        QDesktopServices.openUrl(QUrl(whatsapp_link("", self.summary_text.toPlainText())))
+        open_whatsapp("", self.summary_text.toPlainText(), self)
 
     def open_file(self) -> None:
         if self.summary_path is not None:

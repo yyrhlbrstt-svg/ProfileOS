@@ -52,6 +52,7 @@ from .views import (
     SheetView,
 )
 from .widgets import (
+    open_whatsapp,
     Badge, Card, DataTable, FieldGrid, MillimetreBox, PageHeader, StatRow, documents_dir,
     page_layout, suggested_path,
 )
@@ -987,7 +988,7 @@ class HomePage(Page):
                 job = None
         message = reminder_text(item, brand_name=brand.display_name,
                                 phone=getattr(brand, "phone", "") or "", job=job)
-        QDesktopServices.openUrl(QUrl(whatsapp_link(item.phone, message)))
+        open_whatsapp(item.phone, message, self)
         try:
             agenda = self._agenda()
             agenda.mark_reminded(item.appointment_id)
@@ -1001,7 +1002,7 @@ class HomePage(Page):
 
         from ..sharing import whatsapp_link
 
-        QDesktopServices.openUrl(QUrl(whatsapp_link(phone, message)))
+        open_whatsapp(phone, message, self)
 
     def send_morning_brief(self) -> None:
         from ..branding import active_brand
@@ -1961,7 +1962,7 @@ class ProjectsPage(Page):
             store.save(fresh)
         except Exception as exc:  # noqa: BLE001 - the message still goes; said
             self.report(exc, "ההודעה נפתחה, אבל תאריך השליחה לא נרשם בפרויקט")
-        QDesktopServices.openUrl(QUrl(whatsapp_link(customer_phone(job), message)))
+        open_whatsapp(customer_phone(job), message, self)
         self.status(f"נפתח וואטסאפ עם היתרה של {job.job_id} — בדקו ושלחו")
         self.refresh()
 
@@ -2015,7 +2016,7 @@ class ProjectsPage(Page):
                 brand_name=active_brand().display_name, customer_name=job.customer_name,
                 job_name=job.name, needs=job.open_needs, deposit_missing=deposit,
             )
-            QDesktopServices.openUrl(QUrl(whatsapp_link(customer_phone(job), message)))
+            open_whatsapp(customer_phone(job), message, self)
             self.status("נפתח וואטסאפ עם מה שצריך מהלקוח — בדקו ושלחו")
 
     def manage_snags(self) -> None:
@@ -2056,7 +2057,7 @@ class ProjectsPage(Page):
                 job_name=job.name, open_snags=job.open_snags,
                 fixed_snags=[snag for snag in job.snags if not snag.is_open],
             )
-            QDesktopServices.openUrl(QUrl(whatsapp_link(customer_phone(job), message)))
+            open_whatsapp(customer_phone(job), message, self)
             self.status("נפתח וואטסאפ עם רשימת התיקונים — בדקו ושלחו")
 
     # -- material ------------------------------------------------------------- #
@@ -2267,7 +2268,7 @@ class ProjectsPage(Page):
             message = combined_message(final, brand_name=active_brand().display_name,
                                        jobs=jobs, batch=batch, needed_by=values["needed_by"],
                                        note=values["note"])
-            QDesktopServices.openUrl(QUrl(whatsapp_link("", message)))
+            open_whatsapp("", message, self)
             self.status(f"ההזמנה המשותפת ⁦{batch}⁩ נשמרה ב־⁦{kept}⁩ פרויקטים ונפתחה בוואטסאפ")
         else:
             self.status(f"ההזמנה המשותפת ⁦{batch}⁩ נרשמה ב־⁦{kept}⁩ פרויקטים")
@@ -2302,7 +2303,7 @@ class ProjectsPage(Page):
         self._reserve(proposal, job.job_id)
         if dialog.choice == MaterialOrderDialog.SEND:
             message = order_message(order, brand_name=active_brand().display_name, job=fresh)
-            QDesktopServices.openUrl(QUrl(whatsapp_link("", message)))
+            open_whatsapp("", message, self)
             self.status(f"ההזמנה נשמרה ונפתחה בוואטסאפ — בחרו את {order.supplier} ושלחו")
         else:
             self.status(f"ההזמנה ל{order.supplier} נרשמה בפרויקט")
@@ -2451,7 +2452,7 @@ class ProjectsPage(Page):
         message = review_request_message(
             brand_name=active_brand().display_name, customer_name=job.customer_name, link=link,
         )
-        QDesktopServices.openUrl(QUrl(whatsapp_link(customer_phone(job), message)))
+        open_whatsapp(customer_phone(job), message, self)
         try:
             store = self._store()
             fresh = store.load(job.job_id)
@@ -2483,7 +2484,7 @@ class ProjectsPage(Page):
             trade="plumbing" if job.trade.value == "plumbing" else "aluminium",
             job_name=job.name,
         )
-        QDesktopServices.openUrl(QUrl(whatsapp_link(customer_phone(job), message)))
+        open_whatsapp(customer_phone(job), message, self)
         try:
             store = self._store()
             fresh = store.load(job.job_id)
@@ -2876,7 +2877,7 @@ class ProjectsPage(Page):
             job_name=job.name,
             phone=brand.phone or "",
         )
-        QDesktopServices.openUrl(QUrl(whatsapp_link(phone, message)))
+        open_whatsapp(phone, message, self)
         self.status(
             f"נפתח וואטסאפ עם עדכון ״{job.status.hebrew}״"
             + ("" if whatsapp_number(phone) else " — ללקוח אין טלפון בתיק, בחר צ׳אט")
@@ -6124,7 +6125,7 @@ class QuotePage(Page):
             phone=brand.phone or "",
         )
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
-        QDesktopServices.openUrl(QUrl(whatsapp_link(phone, message)))
+        open_whatsapp(phone, message, self)
         self.status(
             f"נשמר {pdf.name} — גרור אותו לצ׳אט שנפתח"
             + ("" if whatsapp_number(phone) else " (ללקוח אין טלפון נייד בתיק — בחר צ׳אט)")
@@ -7733,7 +7734,7 @@ class PlumbingPage(Page):
             job_name=job.name if job is not None else "",
             site=job.site_address if job is not None else "",
         )
-        QDesktopServices.openUrl(QUrl(whatsapp_link("", message)))
+        open_whatsapp("", message, self)
         self.status("נפתח וואטסאפ עם רשימת החומרים — בחרו את הספק ושלחו")
 
 
@@ -7908,7 +7909,7 @@ class ServicePage(Page):
             brand_name=active_brand().display_name, customer_name=call.customer_name,
             minutes=minutes,
         )
-        QDesktopServices.openUrl(QUrl(whatsapp_link(call.phone, message)))
+        open_whatsapp(call.phone, message, self)
         self.status("נפתח וואטסאפ עם ההודעה ללקוח")
 
     def close_call(self) -> None:
@@ -8404,7 +8405,7 @@ class CollectionPage(Page):
             bounced=cheque.state is ChequeState.BOUNCED,
             phone=brand.phone or "",
         )
-        QDesktopServices.openUrl(QUrl(whatsapp_link(phone, message)))
+        open_whatsapp(phone, message, self)
         self.status(
             "נפתח וואטסאפ עם תזכורת"
             + ("" if whatsapp_number(phone) else " — ללקוח אין טלפון בתיק, בחר צ׳אט")
@@ -9452,7 +9453,7 @@ class CataloguePage(Page):
             edition, diff, brand_name=active_brand().display_name,
             jobs=affected, hits=hits, stock=stock,
         )
-        QDesktopServices.openUrl(QUrl(whatsapp_link(None, message)))
+        open_whatsapp(None, message, self)
         self.status("ההודעה נפתחה בוואטסאפ — בחרו למי לשלוח")
 
     # -- sources -------------------------------------------------------------- #
@@ -10378,6 +10379,10 @@ class SystemPage(Page):
 
         self.setup_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
         self.setup_table.setTextElideMode(Qt.TextElideMode.ElideNone)
+        # Rows are measured again whenever the columns settle on a width —
+        # measured once, before the page is laid out, the last line is cut.
+        self.setup_table.horizontalHeader().sectionResized.connect(
+            lambda *_: self.setup_table.resizeRowsToContents())
         layout.addWidget(self.setup_table, 1)
 
         note = QLabel(
