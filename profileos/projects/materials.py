@@ -379,10 +379,30 @@ def propose(job: Any, *, mass_per_metre: Callable[[str], float | None] | None = 
     bom = build_bom(builds, project_id=getattr(job, "job_id", ""), currency="ILS")
     # What the bill could not size (a shutter, an accessory) is said, not lost.
     proposal.warnings += [w for w in bom.warnings if "אורכים נטו" not in w]
+    # An accessory is ordered one way, never both: whole, when a supplier
+    # sells it whole (the shutter maker), or as what it is made of — its cut
+    # lengths and small parts — when the shop makes it (an aluminium sill).
+    def _owners(line: Any) -> set[tuple[str, str]]:
+        return {tuple(owner) for owner in line.metadata.get("part_of") or []}
+
+    assemblies = [line for line in bom.lines
+                  if line.category.value == "accessory" and line.metadata.get("family")]
+    bought_whole = {(ref, line.code) for line in assemblies for ref in line.element_refs
+                    if (found := _supplier_for(line.code, "accessory", weights)) is not None
+                    and found.entry(line.code) is not None}
+    made_here = set().union(*[_owners(line) for line in bom.lines
+                              if line.unit.value == "m" and line.metadata.get("part_of")])
     for bom_line in bom.sorted_lines():
         category = bom_line.category.value
         if category == "profile" or category in LEFT_OUT:
             continue
+        owners = _owners(bom_line)
+        if owners and owners <= bought_whole:
+            continue          # inside an accessory bought whole
+        if bom_line.metadata.get("family"):
+            mine = {(ref, bom_line.code) for ref in bom_line.element_refs}
+            if mine and mine <= made_here and not mine & bought_whole:
+                continue      # made here from its cut lengths, ordered as those
         unit = bom_line.unit.value
         description = hebrew_name(bom_line.description)
         quantity = float(bom_line.quantity)

@@ -734,6 +734,34 @@ def _small_job(job_id: str, width: float) -> JobFile:
     return job
 
 
+def _sill_job() -> JobFile:
+    job = JobFile(job_id="J-S", name="אדנים", status=JobStatus.WON, system_id="klil-7300")
+    opening = Opening(name="W1", width=1500, height=1400, quantity=2, system_id="klil-7300")
+    opening.metadata["accessories"] = {"sill": "aluminium"}
+    opening.metadata["sill_height"] = 900.0
+    job.schedule = ElementSchedule(name="x", system_id="klil-7300", openings=[opening])
+    return job
+
+
+class TestAnAccessoryIsOrderedOneWay:
+    def test_a_sill_made_here_is_ordered_as_its_lengths_not_twice(self, shop):
+        from profileos.projects.materials import propose
+
+        codes = [l.code for l in propose(_sill_job(), mass_per_metre=lambda c: None).lines
+                 if l.category == "accessory"]
+        assert "SILL-150" in codes and "SILL-END" in codes
+        assert "SILL-aluminium-150" not in codes
+
+    def test_a_sill_the_supplier_sells_whole_is_ordered_whole(self, shop):
+        from profileos.projects.materials import propose
+
+        price_list({"SILL-aluminium-150": (120.0, "יחידה")})
+        lines = [l for l in propose(_sill_job(), mass_per_metre=lambda c: None).lines
+                 if l.category == "accessory"]
+        assert [l.code for l in lines] == ["SILL-aluminium-150"]
+        assert lines[0].quantity == 2
+
+
 class TestACombinedOrder:
     def test_cut_together_never_needs_more_bars_and_each_job_keeps_its_part(self, shop):
         from profileos.projects.materials import propose, propose_combined
