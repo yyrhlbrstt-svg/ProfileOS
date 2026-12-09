@@ -130,3 +130,13 @@ class TestWhatQAFound:
     def test_search_with_the_country_code(self):
         book = [_customer(phone="054-123-4567")]
         assert search_customers(book, "+972 54 123")
+
+
+def test_a_town_beside_a_number_or_after_a_street_is_read_as_a_town():
+    from profileos.projects.contacts import parse_contact
+
+    pasted = parse_contact("משה כהן\n052-1234567\nהרצל 5, רעננה")
+    assert (pasted.name, pasted.address, pasted.city) == ("משה כהן", "הרצל 5", "רעננה")
+    one_line = parse_contact("משה כהן 0521234567 רעננה")
+    assert (one_line.name, one_line.city) == ("משה כהן", "רעננה")
+    assert parse_contact("עפרה לוי 050-1112222").name == "עפרה לוי"

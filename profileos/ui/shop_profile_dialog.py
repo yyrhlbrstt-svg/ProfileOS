@@ -96,20 +96,23 @@ class ShopProfileDialog(QDialog):
         buttons = QHBoxLayout()
         self.next_button = QPushButton("הבא")
         self.next_button.setObjectName("Primary")
-        self.next_button.setDefault(True)
+        # Enter in a field does not jump a step: only a click moves on.
+        self.next_button.setAutoDefault(False)
         self.next_button.clicked.connect(self.next_step)
         self.back_button = QPushButton("הקודם")
+        self.back_button.setAutoDefault(False)
         self.back_button.clicked.connect(self.previous_step)
         self.later_button = QPushButton("שמור והמשך אחר כך")
         self.later_button.setToolTip("התשובות יישמרו, והשאלון ייפתח מאותו מקום."
                                      if self.can_save else "")
+        self.later_button.setAutoDefault(False)
         self.later_button.clicked.connect(self.save_and_close)
         buttons.addWidget(self.next_button)
         buttons.addWidget(self.back_button)
         buttons.addStretch(1)
         buttons.addWidget(self.later_button)
         outer.addLayout(buttons)
-        self._show(0)
+        self._show(sp.saved_step() if self.can_save else 0)
 
     # -- building --------------------------------------------------------- #
     def _section_page(self, section: sp.Section) -> QWidget:
@@ -124,7 +127,8 @@ class ShopProfileDialog(QDialog):
             caption = QLabel(question.label)
             caption.setObjectName("FieldLabel")
             caption.setWordWrap(True)
-            caption.setMinimumWidth(METRICS.space(40))
+            # One label width on every step, so the fields do not jump.
+            caption.setFixedWidth(METRICS.space(48))
             caption.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
             field = self._field(question)
             holder = QVBoxLayout()
@@ -174,7 +178,8 @@ class ShopProfileDialog(QDialog):
         elif question.kind == sp.NUMBER:
             field = QDoubleSpinBox()
             field.setRange(0.0, question.high)
-            field.setDecimals(1 if question.high <= 100 else 0)
+            # Whole numbers, but for a blade's width (4.2 mm).
+            field.setDecimals(1 if question.key == "kerf" else 0)
             # Empty means not answered — never a zero that looks like an answer.
             field.setSpecialValueText("—")
             if question.unit:
@@ -265,16 +270,32 @@ class ShopProfileDialog(QDialog):
         self.answers = self.read()
         if not self.can_save:
             return False
+        index = self.pages.currentIndex()
+        step = index if index < len(sp.SECTIONS) else None
         try:
-            sp.save_answers(self.answers, finished=finished)
+            sp.save_answers(self.answers, finished=finished, step=step)
         except Exception as exc:  # noqa: BLE001 - said in the window
             self.problem.setText("התשובות לא נשמרו. " + _said(exc, "בדקו שיש מקום בדיסק ונסו שוב."))
             return False
         return True
 
+    def _step_problem(self, index: int) -> str:
+        """What on this step cannot be right, said on the step itself."""
+        keys = {q.key for q in sp.SECTIONS[index].questions}
+        return " ".join(text for key, text in sp.problems_by_question(self.answers).items()
+                        if key in keys)
+
     def next_step(self) -> None:
         index = self.pages.currentIndex()
-        self._keep()
+        said = self.problem.text()
+        kept = self._keep()
+        wrong = self._step_problem(index)
+        if wrong and wrong != said:
+            # Said once, on the step; pressing again moves on (it is not used).
+            self.problem.setText(wrong)
+            return
+        if kept:
+            self.problem.setText("")
         if index == len(sp.SECTIONS) - 1:
             self.finish()
             return
@@ -290,6 +311,12 @@ class ShopProfileDialog(QDialog):
         if self.pages.currentIndex() < len(sp.SECTIONS):
             self._keep()
         self.accept()
+
+    def reject(self) -> None:
+        """Esc or the window's close: what was typed is kept, never dropped."""
+        if self.pages.currentIndex() < len(sp.SECTIONS):
+            self._keep()
+        super().reject()
 
     def finish(self) -> None:
         """Set what the answers set, then show and keep the summary."""

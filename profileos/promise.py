@@ -264,6 +264,45 @@ __all__ = ["ENOUGH_DAYS", "install_start", "Pace", "Promise", "consume", "finish
            "remaining_hours", "say_day", "settings_pace"]
 
 
+def _material_in(job: Any, settings: Any, today: date, calendar: Any) -> tuple[date | None, str]:
+    """When the job's material is in the shop, as far as is known, and how."""
+    from datetime import date as _date
+
+    orders = [order for order in getattr(job, "material_orders", None) or []
+              if getattr(order.state, "value", order.state) not in ("received", "cancelled")]
+    lead = int(getattr(settings, "material_lead_working_days", 0) or 0)
+    if orders:
+        latest: date | None = None
+        for order in orders:
+            try:
+                due = _date.fromisoformat(order.needed_by) if order.needed_by else None
+            except ValueError:
+                due = None
+            if due is None and lead > 0:
+                try:
+                    sent = _date.fromisoformat(order.ordered_on)
+                except ValueError:
+                    sent = today
+                due = calendar.working_days(calendar.next_working_day(sent), lead)[-1]
+            if due is not None and (latest is None or due > latest):
+                latest = due
+        if latest is not None and latest >= today:
+            return latest, f"החומר צפוי להגיע ב{say_day(latest)}"
+        return None, ""
+    if getattr(job, "material_ordered", False) or lead <= 0:
+        return None, ""
+    arrives = calendar.working_days(calendar.next_working_day(today + timedelta(days=1)), lead)[-1]
+    return arrives, f"החומר עוד לא הוזמן — ⁦{lead}⁩ ימי עבודה עד שיגיע"
+
+
+def _needs_note(job: Any) -> str:
+    needs = list(getattr(job, "open_needs", None) or [])
+    if not needs:
+        return ""
+    named = ", ".join(need.label for need in needs[:3])
+    return f"עוד חסר מהלקוח: {named}"
+
+
 def install_start(job: Any, work_order: Any = None, *, today: date | None = None,
                   timebook: Any = None, settings: Any = None) -> tuple[date, str]:
     """The first day an installation can honestly be planned for, and why.
@@ -283,6 +322,35 @@ def install_start(job: Any, work_order: Any = None, *, today: date | None = None
     status = getattr(job.status, "value", job.status)
     if status == "installed":
         return soonest, ""
+    if settings is None:
+        from .core.config import get_settings
+
+        settings = get_settings()
+    day, why = _install_start(job, work_order, today, timebook, settings, calendar, soonest)
+    if day is None:
+        day = soonest
+    # Never before the material is in: an installation of what was not cut.
+    material_day, material_why = (None, "")
+    if status in ("won", "in_production"):
+        material_day, material_why = _material_in(job, settings, today, calendar)
+    items = list(getattr(work_order, "items", None) or [])
+    finished = bool(items) and all(
+        getattr(item.stage, "value", item.stage) in ("inspected", "shipped", "scrapped")
+        for item in items)
+    if material_day is not None and not finished:
+        floor = calendar.next_working_day(material_day + timedelta(days=1))
+        if floor > day:
+            day = floor
+            why = f"{material_why} — ההתקנה מתוכננת לא לפני {say_day(day)}"
+    needs = _needs_note(job) if status in ("won", "in_production") else ""
+    if needs:
+        why = f"{why}. {needs}" if why else needs
+    return day, why
+
+
+def _install_start(job: Any, work_order: Any, today: date, timebook: Any, settings: Any,
+                   calendar: Any, soonest: date) -> tuple[date | None, str]:
+    status = getattr(job.status, "value", job.status)
     items = list(getattr(work_order, "items", None) or [])
     if items:
         ready_stages = ("inspected", "shipped", "scrapped")
@@ -290,10 +358,6 @@ def install_start(job: Any, work_order: Any = None, *, today: date | None = None
                       if getattr(item.stage, "value", item.stage) not in ready_stages]
         if not open_items:
             return soonest, ""
-        if settings is None:
-            from .core.config import get_settings
-
-            settings = get_settings()
         if timebook is None:
             from .erp.timesheets import default_timebook
 

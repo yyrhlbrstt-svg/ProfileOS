@@ -30,6 +30,27 @@ KNOWN_CITIES = (
     "באר שבע", "אשדוד", "נתניה", "ראשון לציון", "רחובות", "חשמונאים",
     "נווה צוף", "חלמיש", "טלמון", "דולב", "כוכב השחר", "רימונים", "מעלה מכמש",
     "אדם", "גבע בנימין", "ענתות", "קדומים", "קרני שומרון", "אלקנה", "אפרת",
+    # The rest of the country's towns and cities — a customer from further
+    # away still has their town read, not taken for part of their name.
+    # Left out: places that are also a first name or a word (עומר, יקיר).
+    "רעננה", "כפר סבא", "הוד השרון", "הרצליה", "רמת השרון", "רמת גן", "גבעתיים",
+    "חולון", "בת ים", "אור יהודה", "יהוד", "קריית אונו", "גבעת שמואל", "ראש העין",
+    "שוהם", "לוד", "רמלה", "נס ציונה", "יבנה", "גדרה", "קריית מלאכי", "אשקלון",
+    "שדרות", "נתיבות", "אופקים", "קריית גת", "דימונה", "ערד", "ירוחם", "מצפה רמון",
+    "אילת", "בית שמש", "מבשרת ציון", "צור הדסה", "אבו גוש", "קריית ארבע", "חברון",
+    "קריית יערים", "עמנואל", "כוכב יאיר", "צור יגאל", "כפר יונה", "טייבה", "טירה",
+    "קלנסווה", "חדרה", "פרדס חנה כרכור", "זכרון יעקב", "בנימינה", "אור עקיבא",
+    "קיסריה", "עתלית", "טירת כרמל", "נשר", "קריית אתא", "קריית ביאליק",
+    "קריית מוצקין", "קריית ים", "עכו", "נהריה", "כרמיאל", "מעלות תרשיחא",
+    "צפת", "טבריה", "קריית שמונה", "עפולה", "בית שאן", "מגדל העמק", "נצרת",
+    "נוף הגליל", "יקנעם", "יקנעם עילית", "אום אל פחם", "באקה אל גרביה", "סח'נין",
+    "שפרעם", "טמרה", "רהט", "קצרין", "מעלה אפרים", "בית אריה", "אורנית",
+    "אלפי מנשה", "ברקן", "רבבה", "יצהר",
+    "איתמר", "אלון מורה", "קריית נטפים", "פדואל", "עטרת",
+    "נחליאל", "מבוא חורון", "חורון", "גבעון החדשה", "הר אדר", "כפר אדומים",
+    "נוקדים", "תקוע", "אלון שבות", "נווה דניאל", "בת עין", "כרמי צור",
+    "קריית ספר", "נחלים", "שערי תקווה", "גני תקווה", "סביון", "מזכרת בתיה",
+    "באר יעקב", "קריית עקרון", "גן יבנה", "מיתר", "להבים", "כפר קאסם",
 )
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -136,7 +157,7 @@ def parse_contact(text: str) -> ParsedContact:
     if emails:
         result.email = emails[0]
     for email in emails:
-        text = text.replace(email, " ")
+        text = text.replace(email, "\n")
 
     phones, text = _take_phones(text)
     # Mobiles first: the number WhatsApp and the installer will both use.
@@ -170,6 +191,16 @@ def parse_contact(text: str) -> ParsedContact:
             if not result.address:
                 result.address = line
                 lines.remove(line)
+
+    if not result.address:
+        # A street and its number with no "רחוב" before it ("הרצל 5",
+        # "שדרות ירושלים 12א") — an address, never a name.
+        street = next((line for line in lines
+                       if re.fullmatch(r"[\u0590-\u05FF\"'׳״.\- ]{2,}\s\d{1,4}[א-ת]?", line)),
+                      "")
+        if street:
+            result.address = street
+            lines.remove(street)
 
     for line in lines:
         if line.casefold() in _GREETINGS:
@@ -214,7 +245,9 @@ def _take_phones(text: str) -> tuple[list[str], str]:
             tidy = format_phone(number)
             if tidy not in found:
                 found.append(tidy)
-        return " "
+        # A number stood between two things: what was either side of it is
+        # two things ("משה כהן 052… רעננה" is a name, then a town).
+        return "\n"
 
     return found, _NUMBERISH.sub(replace, text)
 

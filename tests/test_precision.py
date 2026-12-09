@@ -248,6 +248,34 @@ def test_the_installation_waits_for_the_shop_floor():
     assert start == today and why == ""
 
 
+def test_the_installation_waits_for_the_material_and_names_what_is_missing():
+    """A released work order with nothing counted yet is not installed
+    tomorrow: not before the material is due in, and open needs are said."""
+    from profileos.promise import install_start
+
+    today = date(2026, 12, 9)
+    stage = lambda value: SimpleNamespace(value=value)  # noqa: E731
+    floor = SimpleNamespace(items=[SimpleNamespace(stage=stage("queued"))] * 5)
+    order = SimpleNamespace(state=stage("sent"), needed_by="2026-12-16",
+                            ordered_on="2026-12-09")
+    need = SimpleNamespace(label="מדידה")
+    job = SimpleNamespace(job_id="J-1", status="in_production", norm_hours={},
+                          material_orders=[order], material_ordered=True, open_needs=[need])
+    settings = SimpleNamespace(workshop_hours_per_week=0.0, material_lead_working_days=10)
+    start, why = install_start(job, floor, today=today, timebook=[], settings=settings)
+    assert start > date(2026, 12, 16)
+    assert "החומר צפוי להגיע" in why and "מדידה" in why
+    # Not ordered at all: the shop's lead time from today.
+    job.material_orders, job.material_ordered = [], False
+    start, why = install_start(job, floor, today=today, timebook=[], settings=settings)
+    assert start > today + timedelta(days=10) and "לא הוזמן" in why
+    # Received: the floor decides again.
+    order.state = stage("received")
+    job.material_orders, job.material_ordered, job.open_needs = [order], True, []
+    start, _why = install_start(job, floor, today=today, timebook=[], settings=settings)
+    assert start <= today + timedelta(days=2)
+
+
 def test_hardware_goes_to_the_supplier_in_hebrew_and_one_is_singular():
     from profileos.projects.materials import ProposedLine, hebrew_name
 

@@ -65,8 +65,9 @@ SECTIONS: tuple[Section, ...] = (
     Section("business", "העסק", "כדי שכל הצעת מחיר, חשבונית והודעה יצאו בשם העסק שלכם.", (
         Question("name", "שם העסק", hint='כפי שיודפס בהצעה — למשל: אלומיניום הגליל בע"מ'),
         Question("vat_status", "סוג העוסק", CHOICE, ("עוסק מורשה", "חברה בע״מ", "עוסק פטור"),
-                 hint="עוסק פטור לא מוסיף מע״מ להצעה"),
+                 hint="נשמר לעיון — ההצעות עוד מחושבות כולל מע״מ"),
         Question("registration_number", "ח.פ. / ע.מ."),
+        Question("address_line", "כתובת", hint="רחוב ומספר — כפי שיודפס בראש ההצעה"),
         Question("city", "עיר"),
         Question("phone", "טלפון המשרד"),
         Question("owner_phone", "נייד לוואטסאפ", hint="אליו מגיעות התראות והסיכום היומי"),
@@ -213,14 +214,32 @@ def load_answers(path: Path | None = None) -> dict[str, Any]:
 
 
 def save_answers(answers: dict[str, Any], *, finished: bool = False,
-                 path: Path | None = None) -> None:
+                 path: Path | None = None, step: int | None = None) -> None:
     from .core.storage import write_json
 
     kept = {k: v for k, v in answers.items() if k in QUESTIONS and answered(v)}
     payload: dict[str, Any] = {"answers": kept, "updated": date.today().isoformat()}
     if finished:
         payload["finished"] = date.today().isoformat()
+    if step is not None:
+        payload["step"] = int(step)
     write_json(path or profile_path(), payload)
+
+
+def saved_step(path: Path | None = None) -> int:
+    """The step the shop stopped at, to reopen there; the first when finished."""
+    from .core.storage import read_json
+
+    try:
+        raw = read_json(path or profile_path(), default=None)
+    except Exception:  # noqa: BLE001 - the start is a safe place to reopen
+        return 0
+    if not isinstance(raw, dict) or raw.get("finished"):
+        return 0
+    try:
+        return max(0, min(int(raw.get("step") or 0), len(SECTIONS) - 1))
+    except (TypeError, ValueError):
+        return 0
 
 
 def is_finished(path: Path | None = None) -> bool:
@@ -263,8 +282,13 @@ def bar_lengths(answers: dict[str, Any]) -> list[float]:
     import re
 
     found = []
-    for text in re.findall(r"\d+(?:[.,]\d+)?", str(answers.get("bar_lengths") or "")):
-        value = float(text.replace(",", "."))
+    said = str(answers.get("bar_lengths") or "")
+    # A comma separates lengths ("6000,6500"); only "6,5" alone is a decimal.
+    said = re.sub(r"(?<![\d.,])(\d{1,2}),(\d{1,2})(?![\d.,])", r"\1.\2", said)
+    # "6000.6500" is two lengths with a dot between, not a fraction of one.
+    said = re.sub(r"(\d{3,})\.(\d{3,})", r"\1 \2", said)
+    for text in re.findall(r"\d+(?:\.\d+)?", said):
+        value = float(text)
         if value < 100:          # "6" or "6.5" — said in metres
             value *= 1000.0
         if 1000.0 <= value <= 9000.0 and value not in found:
@@ -280,14 +304,36 @@ _STAGE_NAMES = (("pay_signing", "signing", "בחתימה"),
                 ("pay_handover", "handover", "במסירה"))
 
 
+#: What a ready letterhead prints, carried over when the shop's own details
+#: take its place.
+_LETTERHEAD_FIELDS = ("legal_name", "tagline", "address_line", "city", "postcode",
+                      "phone", "fax", "email", "website", "registration_number")
+_ANSWERED_FIELDS = ("name", "registration_number", "address_line", "city", "phone", "email")
+
+
 def apply_to_settings(answers: dict[str, Any], settings: Any) -> list[str]:
     """Set what the answers say, and only that. Returns what was set, in Hebrew."""
     done: list[str] = []
     company = dict(getattr(settings, "company", {}) or {})
-    for key in ("name", "registration_number", "city", "phone", "email"):
+    before = dict(company)
+    brand_id = (getattr(settings, "brand_id", "") or "").strip().lower()
+    if brand_id and brand_id not in ("custom", "profileos"):
+        # Moving off a ready letterhead: what it printed and the answers do
+        # not replace (street, postcode, fax, tagline) comes along, so no
+        # quotation loses a line of the shop's own details.
+        try:
+            from .branding import get_brand
+
+            current = get_brand(brand_id)
+            for key in _LETTERHEAD_FIELDS:
+                if not company.get(key) and getattr(current, key, None):
+                    company[key] = str(getattr(current, key))
+        except Exception:  # noqa: BLE001 - the answers still apply
+            pass
+    for key in ("name", "registration_number", "address_line", "city", "phone", "email"):
         if answered(answers.get(key)):
             company[key] = str(answers[key]).strip()
-    if company != dict(getattr(settings, "company", {}) or {}):
+    if any(company.get(key) != before.get(key) for key in _ANSWERED_FIELDS):
         settings.company = company
         if company.get("name"):
             settings.brand_id = "custom"
@@ -342,20 +388,26 @@ def apply_to_settings(answers: dict[str, Any], settings: Any) -> list[str]:
     return done
 
 
-def problems(answers: dict[str, Any]) -> list[str]:
-    """Answers that were not used because they cannot be right — and why."""
-    found: list[str] = []
+def problems_by_question(answers: dict[str, Any]) -> dict[str, str]:
+    """Answers that cannot be right, by the question to fix — and why."""
+    found: dict[str, str] = {}
     stages = [_number(answers, key) for key, _stage, _he in _STAGE_NAMES]
     if any(stages) and abs(sum(stages) - 100.0) >= 0.5:
-        found.append(f"אחוזי התשלום מסתכמים ב־⁦{sum(stages):g}%⁩ ולא ב־⁦100%⁩, ולכן לא נשמרו. "
-                     "תקנו בשלב ״כסף וגבייה״.")
+        found["pay_signing"] = (
+            f"אחוזי התשלום מסתכמים ב־⁦{sum(stages):g}%⁩ ולא ב־⁦100%⁩, ולכן לא נשמרו. "
+            "תקנו בשלב ״כסף וגבייה״.")
     kerf = _number(answers, "kerf")
     if kerf and not KERF_RANGE[0] <= kerf <= KERF_RANGE[1]:
-        found.append(f"רוחב חיתוך של ⁦{kerf:g}⁩ מ״מ לא נראה כמו להב מסור אלומיניום, ולכן לא נשמר. "
-                     "בדקו את המספר האמצעי שכתוב על הלהב.")
+        found["kerf"] = (f"רוחב חיתוך של ⁦{kerf:g}⁩ מ״מ לא נראה כמו להב מסור אלומיניום, "
+                         "ולכן לא נשמר. בדקו את המספר האמצעי שכתוב על הלהב.")
     if answered(answers.get("bar_lengths")) and not bar_lengths(answers):
-        found.append("לא זוהה אורך מוט בתשובה — כתבו במ״מ, למשל ⁦6000⁩.")
+        found["bar_lengths"] = "לא זוהה אורך מוט בתשובה — כתבו במ״מ, למשל ⁦6000⁩."
     return found
+
+
+def problems(answers: dict[str, Any]) -> list[str]:
+    """Answers that were not used because they cannot be right — and why."""
+    return list(problems_by_question(answers).values())
 
 
 def stage_problem(answers: dict[str, Any]) -> str:
@@ -521,6 +573,7 @@ def write_summary(text: str, folder: Path, name: str = "") -> Path:
 
 __all__ = [
     "Question", "SECTIONS", "Section", "QUESTIONS", "apply_to_settings", "answered",
-    "bar_lengths", "is_finished", "load_answers", "next_steps", "problems", "profile_path",
+    "bar_lengths", "is_finished", "load_answers", "next_steps", "problems", "problems_by_question",
+    "saved_step", "profile_path",
     "progress", "save_answers", "stage_problem", "summary", "write_summary",
 ]

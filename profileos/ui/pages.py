@@ -130,6 +130,17 @@ def _people_combo(combo: QComboBox) -> None:
     combo.setMinimumWidth(150)
 
 
+
+def _openings(n: int, one_adj: str = "", many_adj: str = "") -> str:
+    """Hebrew agrees with its number: "פתח אחד מוכן", "⁦3⁩ פתחים מוכנים"."""
+    if n == 1:
+        return "פתח אחד" + (f" {one_adj}" if one_adj else "")
+    return f"⁦{n}⁩ פתחים" + (f" {many_adj}" if many_adj else "")
+
+
+def _units(n: int) -> str:
+    return "יחידה אחת" if n == 1 else f"⁦{n}⁩ יחידות"
+
 class Page(QWidget):
     """Base page: a header, a body, and access to the shared session.
 
@@ -1299,7 +1310,7 @@ class HomePage(Page):
         builds = list(getattr(self.session, "builds", []) or [])
         self.hello_job.setText(
             f"פרויקט פתוח: {job.name} ⁦{job.job_id}⁩"
-            + (f" — ⁦{len(builds)}⁩ פתחים, ⁦{self.session.total_area:.1f}⁩ מ״ר" if builds else "")
+            + (f" — {_openings(len(builds))}, ⁦{self.session.total_area:.1f}⁩ מ״ר" if builds else "")
             if job is not None else "אין פרויקט פתוח — בחרו אחד בדף ״פרויקטים״")
         if not builds:
             self.hero_render.setVisible(False)
@@ -1851,8 +1862,8 @@ class ProjectsPage(Page):
             lines.append(f"אסמכתה: {job.reference}")
         if job.opening_count:
             lines.append(
-                f"סטטוס: {job.status.hebrew} · ⁦{job.unit_count}⁩ יחידות "
-                f"(⁦{job.opening_count}⁩ פתחים) · ⁦{job.total_area:.1f}⁩ מ״ר"
+                f"סטטוס: {job.status.hebrew} · {_units(job.unit_count)} "
+                f"({_openings(job.opening_count)}) · ⁦{job.total_area:.1f}⁩ מ״ר"
             )
         else:
             lines.append(f"סטטוס: {job.status.hebrew}")
@@ -2656,7 +2667,9 @@ class ProjectsPage(Page):
         for problem in problems[:3]:
             self.status(problem)
         if self.session.builds:
-            opened = f"נפתח {job.job_id} — {len(self.session.builds)} פתחים נטענו"
+            loaded = len(self.session.builds)
+            opened = (f"נפתח ⁦{job.job_id}⁩ — "
+                      + ("נטען פתח אחד" if loaded == 1 else f"נטענו ⁦{loaded}⁩ פתחים"))
         elif job.trade.value == "plumbing":
             opened = f"נפתח {job.job_id} — עבודת אינסטלציה"
         else:
@@ -4902,15 +4915,15 @@ class DrawingsPage(Page):
         count = len(self.session.builds)
         job = self.session.job
         self.header.set_subtitle(
-            f"⁦{job.job_id}⁩ — ⁦{count}⁩ פתחים מוכנים לשרטוט" if job is not None
-            else (f"⁦{count}⁩ פתחים מוכנים לשרטוט" if count
+            f"⁦{job.job_id}⁩ — {_openings(count, 'מוכן', 'מוכנים')} לשרטוט" if job is not None
+            else (f"{_openings(count, 'מוכן', 'מוכנים')} לשרטוט" if count
                   else "תכנן פתחים כדי להפיק סט שרטוטים")
         )
         # With openings on the bench the empty sheet says the next step,
         # not "design an opening" beside a header that already offers the set.
         stack = self.canvas_stack
         if count:
-            stack.empty_label.setText(f"⁦{count}⁩ פתחים מוכנים.\nלחצו ״הפקת סט״ — והחזיתות וחתכי הקיר ישורטטו כאן.")
+            stack.empty_label.setText(f"{_openings(count, 'מוכן', 'מוכנים')}.\nלחצו ״הפקת סט״ — והחזיתות וחתכי הקיר ישורטטו כאן.")
             stack.empty_go.hide()
         else:
             stack.empty_label.setText("עדיין אין שרטוט להציג.\nתכנן פתח — והחזית וחתך הקיר ישורטטו כאן.")
@@ -4992,7 +5005,7 @@ class NestingPage(Page):
 
     def refresh(self) -> None:
         self.header.set_subtitle(
-            f"{len(self.session.builds)} פתחים ממתינים"
+            f"{_openings(len(self.session.builds), 'ממתין', 'ממתינים')}"
             if self.session.builds else "תכנן פתח קודם — בעמוד ״פתח״"
         )
 
@@ -6846,7 +6859,7 @@ class GlassPage(Page):
             for build in self.session.builds
         )
         self.header.set_subtitle(
-            f"{panes} שמשות מתוך {len(self.session.builds)} פתחים"
+            f"{'שמשה אחת' if panes == 1 else f'⁦{panes}⁩ שמשות'} מתוך {_openings(len(self.session.builds))}"
             if self.session.builds
             else "תכנן פתח קודם — בעמוד ״פתח״"
         )
@@ -12433,7 +12446,8 @@ class SurveyPage(Page):
                     "המידות עודכנו במסך אבל לא נשמרו בפרויקט — שמור מ״פרויקטים״",
                 )
 
-        message = f"עודכנו {built} פתחים לפי המדידה בפועל" if built else "לא עודכן פתח"
+        message = (("עודכן פתח אחד" if built == 1 else f"עודכנו ⁦{built}⁩ פתחים")
+                   + " לפי המדידה בפועל") if built else "לא עודכן פתח"
         if problems:
             message += " · " + " · ".join(problems[:3])
         self.status(message)
@@ -12987,7 +13001,7 @@ class ViewPage(Page):
             self.live_element.setCurrentIndex(self.element.currentIndex())
             self.live_element.blockSignals(False)
         self.header.set_subtitle(
-            f"{len(ids)} פתחים מתוכננים" if ids else "תכנן פתח קודם"
+            _openings(len(ids), "מתוכנן", "מתוכננים") if ids else "תכנן פתח קודם"
         )
         # Something to show means show it — a page that waits for "הצג" when
         # the answer is already known is one click too many.

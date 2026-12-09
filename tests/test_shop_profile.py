@@ -183,3 +183,55 @@ def test_the_summary_says_what_is_kept_for_reference_only(fresh):
     text = summary({"margin": 25.0, "labour_hour": 120.0}, steps=[])
     assert "⁦25%⁩" in text and "⁦120 ₪⁩" in text
     assert "נשמר לעיון" in text and "רווח, באחוזים ממחיר המכירה" in text
+
+
+def test_bar_lengths_split_by_a_comma_are_two_lengths():
+    from profileos.shop_profile import bar_lengths
+
+    assert bar_lengths({"bar_lengths": "6000,6500"}) == [6000.0, 6500.0]
+    assert bar_lengths({"bar_lengths": "6000.6500"}) == [6000.0, 6500.0]
+    assert bar_lengths({"bar_lengths": "6,5"}) == [6500.0]
+    assert bar_lengths({"bar_lengths": "6000 ו־6500"}) == [6000.0, 6500.0]
+
+
+def test_the_shops_own_name_keeps_the_letterhead_it_had(fresh):
+    from profileos.branding import get_brand
+    from profileos.core.config import get_settings
+    from profileos.shop_profile import apply_to_settings
+
+    settings = get_settings()
+    settings.brand_id = "dadi"
+    settings.company = {}
+    apply_to_settings({"name": 'דאדי בע"מ', "phone": "02-9973510"}, settings)
+    settings.brand_id = "custom"
+    from profileos.core.config import save_settings
+
+    save_settings(settings)
+    head = get_brand("custom").letterhead()
+    assert "אלומיניום לבניין" in head and "סולם יעקב 1" in head
+    assert any("9063100" in line for line in head)
+    assert any("פקס" in line for line in head)
+
+
+def test_the_dialog_keeps_answers_on_close_and_reopens_where_it_stopped(fresh, qapp,
+                                                                          monkeypatch):
+    from profileos.shop_profile import SECTIONS, load_answers
+    from profileos.ui import shop_profile_dialog
+
+    dialog = shop_profile_dialog.ShopProfileDialog()
+    assert not dialog.next_button.autoDefault()
+    dialog.next_step()
+    dialog.next_step()
+    dialog.inputs["series"].setPlainText("קליל 4300")
+    dialog.reject()                      # Esc, or the window's X
+    assert load_answers()["series"] == "קליל 4300"
+    again = shop_profile_dialog.ShopProfileDialog()
+    assert again.pages.currentIndex() == 2
+    # A wrong answer is said on its own step, once; pressing again moves on.
+    workshop = next(i for i, s in enumerate(SECTIONS) if any(q.key == "kerf" for q in s.questions))
+    again._show(workshop)
+    again.inputs["kerf"].setValue(9.5)
+    again.next_step()
+    assert again.pages.currentIndex() == workshop and "⁦9.5⁩" in again.problem.text()
+    again.next_step()
+    assert again.pages.currentIndex() == workshop + 1

@@ -202,7 +202,8 @@ def custom_brand() -> Brand:
     return Brand(
         id="custom", name=name, legal_name=value("legal_name") or name,
         tagline=value("tagline"), address_line=value("address_line"), city=value("city"),
-        country="ישראל", phone=value("phone"), email=value("email"),
+        postcode=value("postcode"), country="ישראל", phone=value("phone"),
+        fax=value("fax"), email=value("email"), website=value("website"),
         registration_number=value("registration_number"),
         machine_code_signature=f"{name} - ProfileOS",
     )
