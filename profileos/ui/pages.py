@@ -268,6 +268,7 @@ def canvas_with_empty_state(page: "Page", canvas: QWidget, text: str) -> QWidget
     stack = QStackedWidget()
     stack.addWidget(empty)
     stack.addWidget(canvas)
+    stack.empty_label, stack.empty_go = label, go   # a page may say more once it knows
     return stack
 
 
@@ -1011,9 +1012,8 @@ class HomePage(Page):
         except Exception:  # noqa: BLE001
             forgotten = []
         if forgotten:
-            line += (
-                f" · ⁦{len(forgotten)}⁩ הצעות פתוחות שאיש אינו עוקב אחריהן"
-            )
+            line += (", הצעה פתוחה אחת שאיש אינו עוקב אחריה" if len(forgotten) == 1
+                     else f", ⁦{len(forgotten)}⁩ הצעות פתוחות שאיש אינו עוקב אחריהן")
         self.today_headline.setText(line)
 
     def show_readiness(self) -> None:
@@ -3173,9 +3173,10 @@ class ProjectsPage(Page):
             rows.append([
                 job.job_id, job.name, job.customer_name or "—",
                 job.status.hebrew, str(job.unit_count),
-                # The shekel sits after the figure in Hebrew, and the whole
-                # amount is isolated so the bidi run does not reorder it.
-                f"⁦{job.quote_total:,.0f} ₪⁩" if job.quote_total else "—",
+                # The job's agreed value — quotation, outside lines and approved
+                # extras — the same figure the home page, reports and account use.
+                (lambda value: f"⁦{value:,.0f} ₪⁩" if value else "—")(
+                    job_account(job, ()).total_net),
                 job.updated,
                 job.trade.hebrew,
                 self._owed_cell(job, cheques, job_account),
@@ -4754,10 +4755,19 @@ class DrawingsPage(Page):
         count = len(self.session.builds)
         job = self.session.job
         self.header.set_subtitle(
-            f"{job.job_id} — {count} פתחים מוכנים לשרטוט" if job is not None
-            else (f"{count} פתחים מוכנים לשרטוט" if count
+            f"⁦{job.job_id}⁩ — ⁦{count}⁩ פתחים מוכנים לשרטוט" if job is not None
+            else (f"⁦{count}⁩ פתחים מוכנים לשרטוט" if count
                   else "תכנן פתחים כדי להפיק סט שרטוטים")
         )
+        # With openings on the bench the empty sheet says the next step,
+        # not "design an opening" beside a header that already offers the set.
+        stack = self.canvas_stack
+        if count:
+            stack.empty_label.setText(f"⁦{count}⁩ פתחים מוכנים.\nלחצו ״הפקת סט״ — והחזיתות וחתכי הקיר ישורטטו כאן.")
+            stack.empty_go.hide()
+        else:
+            stack.empty_label.setText("עדיין אין שרטוט להציג.\nתכנן פתח — והחזית וחתך הקיר ישורטטו כאן.")
+            stack.empty_go.show()
 
 
 # --------------------------------------------------------------------------- #
@@ -5688,24 +5698,8 @@ class QuotePage(Page):
                 ])
             self.options.set_rows(option_rows, numeric_columns=(2, 3))
 
-            waterfall_hebrew = {
-                "Materials": "חומרים", "Labour": "עבודה", "Fixed charges": "עלויות קבועות",
-                "Total cost": "עלות כוללת", "Net price": "מחיר לפני מע״מ",
-                "Gross price": "מחיר כולל מע״מ",
-            }
-
-            def hebrew_row(label: str) -> str:
-                for english, hebrew in waterfall_hebrew.items():
-                    if label.startswith(english):
-                        return label.replace(english, hebrew)
-                return (label.replace("Contingency", "בצ״מ")
-                        .replace("Overhead", "תקורה")
-                        .replace("Delivery", "הובלה והתקנה")
-                        .replace("Margin", "רווח")
-                        .replace("Tax", "מע״מ"))
-
             self.waterfall.set_rows(
-                [[hebrew_row(label), f"{value:,.2f}"] for label, value in sheet["breakdown"]],
+                [[label, f"{value:,.2f}"] for label, value in sheet["breakdown_he"]],
                 numeric_columns=(1,),
             )
             warnings = list(sheet["warnings"])
@@ -5717,6 +5711,9 @@ class QuotePage(Page):
             judged = self._judge_price(totals["net"], draft)
             if judged:
                 warnings.insert(0, judged)
+            if sheet["below_cost"]:
+                warnings.insert(0, "המחיר של הפתחים נמוך מהעלות שלהם (חומר ועבודה) — "
+                                   "בדקו מחירים שהוקלדו ידנית והנחות.")
             self.notes.setPlainText("\n".join(f"• {w}" for w in warnings) or "אין אזהרות.")
             self._show_promise(variant)
 
@@ -5730,7 +5727,10 @@ class QuotePage(Page):
                 "vat": (money(totals["vat"]), f"⁦{variant.policy.tax_pct:g}%⁩"),
                 "gross": (money(totals["gross"]),
                           "חסרים מחירים — הסכום לא שלם" if self._incomplete(draft) else ""),
-                "margin": (money(sheet["margin_after_edits"]), "אחרי עריכות ידניות"),
+                "margin": (money(sheet["margin_after_edits"]),
+                           "מתחת לעלות — המחיר לא מכסה את הפתחים" if sheet["below_cost"]
+                           else (f"על הפתחים; ועוד {money(sheet['extras_net'])} בשורות נוספות שעלותן לא ידועה"
+                                 if sheet["extras_net"] else "על הפתחים, אחרי עריכות ידניות")),
                 "kg": (f"{variant.aluminium_kg:,.0f}", f"ק״ג · {variant.finish.hebrew}"),
             })
             self.header.set_subtitle(
@@ -6985,10 +6985,12 @@ class PlumbingPage(Page):
             caption = QLabel(item.hebrew)
             caption.setObjectName("FieldLabel")
             row, column = divmod(index, columns)
-            cells.addWidget(caption, row, column * 2)
-            cells.addWidget(box, row, column * 2 + 1)
+            # Label beside its own field; the slack goes between the pairs.
+            cells.addWidget(caption, row, column * 3)
+            cells.addWidget(box, row, column * 3 + 1)
         for column in range(columns):
-            cells.setColumnStretch(column * 2, 1)
+            cells.setColumnMinimumWidth(column * 3, METRICS.space(26))
+            cells.setColumnStretch(column * 3 + 2, 1)
         cells.setRowStretch(len(FIXTURES) // columns + 1, 1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -7868,10 +7870,20 @@ class CollectionPage(Page):
         self.header.add_action(remind)
 
         self.stats = StatRow([
-            ("in_hand", "במגירה ₪"), ("bankable", "להפקדה היום ₪"),
-            ("bounced", "חזרו ₪"), ("days", "ימי אשראי ממוצעים"),
+            ("in_hand", "במגירה"), ("bankable", "להפקדה היום"),
+            ("bounced", "חזרו"), ("days", "ימי אשראי ממוצעים"),
         ])
-        self.body.addWidget(self.stats)
+        # The drawer as the page's one instrument: what is in hand, large.
+        self.stats.hide_when_empty = False
+        lead = self.stats.tiles["in_hand"]
+        lead.setProperty("lead", True)
+        self.stats.layout().setStretchFactor(lead, 2)
+        drawer = QFrame()
+        drawer.setObjectName("Instrument")
+        inner = QVBoxLayout(drawer)
+        inner.setContentsMargins(METRICS.space(8), METRICS.space(5), METRICS.space(8), METRICS.space(5))
+        inner.addWidget(self.stats)
+        self.body.addWidget(drawer)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
@@ -8296,9 +8308,11 @@ class CollectionPage(Page):
 
         summary = book.summary()
         self.stats.update_many({
-            "in_hand": (f"{summary['in_hand']:,.0f}", f"⁦{summary['in_hand_count']}⁩ צ׳קים"),
-            "bankable": (f"{summary['bankable_today']:,.0f}", ""),
-            "bounced": (f"{summary['bounced']:,.0f}", ""),
+            "in_hand": (f"⁦{summary['in_hand']:,.0f} ₪⁩", f"⁦{summary['in_hand_count']}⁩ צ׳קים שעוד לא נפרעו"),
+            "bankable": (f"⁦{summary['bankable_today']:,.0f} ₪⁩" if summary["bankable_today"] else "—",
+                         "הגיע מועדם"),
+            "bounced": (f"⁦{summary['bounced']:,.0f} ₪⁩" if summary["bounced"] else "—",
+                        "לטפל בהם" if summary["bounced"] else "אין"),
             "days": ((f"{summary['average_days_out']:.0f}", "ימים") if summary["count"]
                      else ("—", "עוד אין צ׳קים")),
         })
@@ -12448,7 +12462,10 @@ class ReportsPage(Page):
                     f"⁦{row['won']}⁩", f"⁦{row['won_value']:,.0f}⁩",
                     f"⁦{row['win_rate_pct']:.0f}%⁩" if row["quoted"] else "—",
                 ]
-                for row in months
+                # From the first month with a quotation: the empty months
+                # before it are not news, and pushed the real ones off screen.
+                for row in months[next((i for i, r in enumerate(months)
+                                        if r["quoted"] or r["won"]), len(months)):]
             ],
         )
         self.sales_note.setText(

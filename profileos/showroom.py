@@ -235,10 +235,17 @@ def build(folder: Path, *, today: date | None = None) -> Path:
                 cheque.deposit(today - timedelta(days=6))
                 cheque.bounce(today - timedelta(days=3), "אין כיסוי מספיק")
                 continue
-            drawer.add(cheque)
             if job.status is JobStatus.INSTALLED and month == 0:
-                cheque.deposit(due)
-                cheque.clear(due + timedelta(days=2))
+                # The first of the plan, already in the bank: taken a month
+                # back, due two weeks ago, cleared two days after — never a
+                # date still to come.
+                cheque.received = today - timedelta(days=40)
+                cheque.due = today - timedelta(days=14 + index)
+                drawer.add(cheque)
+                cheque.deposit(cheque.due)
+                cheque.clear(cheque.due + timedelta(days=2))
+                continue
+            drawer.add(cheque)
     supplier = Cheque(customer="קליל — אספקת פרופילים", amount=38_400,
                       due=today + timedelta(days=9), number="0000612", outgoing=True)
     drawer.add(supplier)

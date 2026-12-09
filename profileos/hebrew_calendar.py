@@ -278,7 +278,14 @@ def holidays_for_hebrew_year(year: int) -> list[Holiday]:
     add("שביעי של פסח", seventh, HolidayKind.FULL)
 
     # -- the civic days --------------------------------------------------- #
-    add("יום השואה", to_gregorian(year, NISAN, 27), HolidayKind.MEMORIAL)
+    # Yom HaShoah keeps off the weekend's edges: 27 Nisan on a Friday is kept
+    # on the Thursday, on a Sunday on the Monday (the rule since 1997).
+    shoah = to_gregorian(year, NISAN, 27)
+    if shoah.weekday() == 4:
+        shoah = date.fromordinal(shoah.toordinal() - 1)
+    elif shoah.weekday() == 6:
+        shoah = date.fromordinal(shoah.toordinal() + 1)
+    add("יום השואה", shoah, HolidayKind.MEMORIAL)
     independence = _independence_day(year)
     add("יום הזיכרון", date.fromordinal(independence.toordinal() - 1),
         HolidayKind.MEMORIAL)
@@ -315,9 +322,13 @@ def holidays_between(start: date, end: date) -> list[Holiday]:
 
 def holiday_on(day: date) -> Holiday | None:
     """What, if anything, this day is."""
-    for holiday in holidays_for_hebrew_year(hebrew_year_for(day)):
-        if holiday.day == day:
-            return holiday
+    # The eve of Rosh Hashana (29 Elul) is listed with the year it opens, so
+    # the next Hebrew year is searched too.
+    year = hebrew_year_for(day)
+    for search in (year, year + 1):
+        for holiday in holidays_for_hebrew_year(search):
+            if holiday.day == day:
+                return holiday
     return None
 
 

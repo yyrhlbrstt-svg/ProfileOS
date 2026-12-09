@@ -107,11 +107,15 @@ def view(job: Any, cheques: Iterable[Any] = (), *, plan: dict[str, float] | None
     pool = account.received + account.in_cheques
     stages = []
     until = 0.0
+    keys = [key for key, _hebrew in STAGES if plan.get(key, 0.0) > 0]
     for key, hebrew in STAGES:
         pct = plan.get(key, 0.0)
         if pct <= 0:
             continue
-        amount = round(total * pct / 100.0, 2)
+        # Whole shekels for every stage but the last, which is the remainder:
+        # the stages add up to the job's total to the agora, always.
+        amount = (round(total - until, 2) if key == keys[-1]
+                  else float(round(total * pct / 100.0)))
         until = round(until + amount, 2)
         covered = round(min(amount, max(0.0, pool)), 2)
         pool -= covered

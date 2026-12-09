@@ -144,6 +144,8 @@ class Cheque:
             raise ProfileOSError(
                 f"הצ׳ק דחוי ל-⁦{self.due.strftime('%d/%m/%Y')}⁩ ואי אפשר להפקיד אותו לפני"
             )
+        if on > date.today():
+            raise ProfileOSError("הפקדה נרשמת ביום שבו היא נעשתה — לא בתאריך שעוד לא הגיע")
         self.state = ChequeState.DEPOSITED
         self.deposited_on = on
         return self
@@ -160,8 +162,13 @@ class Cheque:
             raise ProfileOSError(
                 f"הצ׳ק {self.state.hebrew} — רק צ׳ק שהופקד יכול להיפרע"
             )
+        when = on or date.today()
+        if when > date.today():
+            raise ProfileOSError("פירעון נרשם כשהכסף בחשבון — לא בתאריך שעוד לא הגיע")
+        if self.deposited_on and when < self.deposited_on:
+            raise ProfileOSError("צ׳ק לא נפרע לפני שהופקד — בדקו את התאריך")
         self.state = ChequeState.CLEARED
-        self.cleared_on = on or date.today()
+        self.cleared_on = when
         return self
 
     def bounce(self, on: date | None = None, reason: str = "") -> "Cheque":

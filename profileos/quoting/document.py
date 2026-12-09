@@ -190,7 +190,9 @@ def render_quotation(
         if opening is None:
             continue
         kind_key = f"element.{opening.kind.value}"
-        kind = t(kind_key) if has(kind_key) else opening.kind.value.replace("_", " ")
+        kind = t(kind_key) if has(kind_key) else (
+            getattr(opening.kind, "hebrew", "") if str(getattr(locale.language, "value", locale.language)) == "he" else ""
+        ) or opening.kind.value.replace("_", " ")
         row["description"] = (
             f"{opening.name or opening.element_id} — {kind} "
             f"{opening.width:.0f} × {opening.height:.0f} {t('unit.mm')}"
@@ -334,24 +336,34 @@ def render_quotation(
     if internal:
         sheet = draft.internal_sheet()
         parts.append('<div class="internal">')
-        parts.append("<h2>Internal — not for the client / פנימי</h2>")
+        parts.append("<h2>פנימי — לעולם לא בעותק הלקוח</h2>")
         parts.append("<table><tbody>")
-        for label, value in sheet["breakdown"]:
+        for label, value in sheet["breakdown_he"]:
             parts.append(
                 f"<tr><td>{_esc(label)}</td><td class='n num'>{money(value)}</td></tr>"
             )
         parts.append(
-            f"<tr><td><b>Margin after edits</b></td>"
+            f"<tr><td><b>רווח על הפתחים, אחרי עריכות</b></td>"
             f"<td class='n num'><b>{money(sheet['margin_after_edits'])}</b></td></tr>"
         )
+        if sheet["extras_net"]:
+            parts.append(
+                f"<tr><td>שורות נוספות (עלותן לא ידועה, לא נספרו ברווח)</td>"
+                f"<td class='n num'>{money(sheet['extras_net'])}</td></tr>"
+            )
         parts.append("</tbody></table>")
+        if sheet["below_cost"]:
+            parts.append('<div class="warn">המחיר של הפתחים נמוך מהעלות שלהם — בדקו מחירים ידניים והנחות.</div>')
         if sheet["overrides"]:
-            parts.append("<h2>Hand edits</h2><table><tbody>")
+            kinds = {"unit_price": "מחיר ליחידה", "discount_pct": "הנחה באחוזים",
+                     "description": "תיאור", "hidden": "הוסתר"}
+            parts.append("<h2>עריכות ידניות</h2><table><tbody>")
             for override in sheet["overrides"]:
-                stale = ' <span class="badge">stale</span>' if override["stale"] else ""
+                stale = ' <span class="badge">החישוב זז מאז</span>' if override["stale"] else ""
                 parts.append(
                     f"<tr><td class='num'>{_esc(override['element'])}</td>"
-                    f"<td>{_esc(override['kind'])} → {_esc(override['value'])}{stale}</td>"
+                    f"<td>{_esc(kinds.get(override['kind'], override['kind']))}: "
+                    f"\u2066{_esc(override['value'])}\u2069{stale}</td>"
                     f"<td>{_esc(override['by'] or '—')}</td>"
                     f"<td>{_esc(override['reason'] or '')}</td></tr>"
                 )

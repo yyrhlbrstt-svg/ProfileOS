@@ -295,6 +295,22 @@ def _in_option_glass(opening: Opening, kept: dict[str, Any]) -> Opening:
 # --------------------------------------------------------------------------- #
 # The draft
 # --------------------------------------------------------------------------- #
+_BREAKDOWN_HEBREW = (
+    ("Materials", "חומרים"), ("Labour", "עבודה"), ("Fixed charges", "עלויות קבועות"),
+    ("Total cost", "עלות כוללת"), ("Contingency", "בצ״מ"), ("Overhead", "תקורה"),
+    ("Delivery", "הובלה והתקנה"), ("Margin", "רווח"), ("Tax", "מע״מ"),
+)
+
+
+def breakdown_label(label: str) -> str:
+    """'Margin (25%)' → 'רווח (⁦25%⁩)': the waterfall's lines in Hebrew."""
+    for english, hebrew in _BREAKDOWN_HEBREW:
+        if label.startswith(english):
+            rest = label[len(english):].strip()
+            return f"{hebrew} ⁦{rest}⁩" if rest else hebrew
+    return label
+
+
 @dataclass
 class QuoteDraft:
     """A quotation being negotiated: inputs, options, overrides, journal."""
@@ -900,19 +916,46 @@ class QuoteDraft:
             "gross": round(net + vat, 2),
         }
 
+    def breakdown_hebrew(self) -> list[tuple[str, float]]:
+        """The cost waterfall in the shop's words, ending on the figures the
+        customer actually sees — the calculated price is said as calculated,
+        so a hand edit never leaves the sheet contradicting its own total."""
+        printed = self.totals()
+        rows: list[tuple[str, float]] = []
+        for label, value in self.quotation.breakdown():
+            if label.startswith("Net price"):
+                rows.append(("מחיר מחושב לפני מע״מ (לפני עריכות ידניות)", value))
+                continue
+            if label.startswith("Gross price"):
+                continue
+            rows.append((breakdown_label(label), value))
+        rows.append(("מחיר בהצעה לפני מע״מ", printed["net"]))
+        rows.append(("מע״מ", printed["vat"]))
+        rows.append(("מחיר בהצעה כולל מע״מ", printed["gross"]))
+        return rows
+
     def internal_sheet(self) -> dict[str, Any]:
         """The shop's own view: everything, including what the customer never sees."""
         quote = self.quotation
         variant = self.variant()
         printed = self.totals()
+        # Profit is what the openings are sold for less what they cost. A free
+        # line (a crane, a removal) has no cost the program knows, so it is not
+        # counted as profit: it is shown beside it, said as such.
+        lines = self.customer_lines()
+        extras_net = round(sum(row["total"] for row in lines if row.get("extra")), 2)
+        openings_net = round(sum(row["total"] for row in lines if not row.get("extra")), 2)
         return {
             "breakdown": quote.breakdown(),
+            "breakdown_he": self.breakdown_hebrew(),
             "labour_hours": quote.labour_hours,
             "finish_cost": variant.finish_cost,
             "aluminium_kg": variant.aluminium_kg,
             "computed_net": round(quote.net_price, 2),
             "printed_net": printed["net"],
-            "margin_after_edits": round(printed["net"] - quote.total_cost, 2),
+            "margin_after_edits": round(openings_net - quote.total_cost, 2),
+            "extras_net": extras_net,
+            "below_cost": openings_net < quote.total_cost - 0.5,
             "unpriced_codes": quote.unpriced_codes,
             "overrides": [
                 {

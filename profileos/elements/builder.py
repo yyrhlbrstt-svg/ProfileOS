@@ -407,7 +407,7 @@ class ElementBuilder:
                 continue
             self._add_cell(build, opening, rules, cell, rect, sill_height)
 
-        self._check_compliance(build)
+        self._check_compliance(build, sill_height)
         _log.info(
             "Built %s: %d cut(s), %d pane(s), %d hardware item(s)",
             opening.element_id,
@@ -716,10 +716,22 @@ class ElementBuilder:
             )
         return self.default_glass
 
-    def _check_compliance(self, build: ElementBuild) -> None:
+    def _check_compliance(self, build: ElementBuild, sill_height: float = 0.0) -> None:
+        # A window whose sill height nobody entered is not a window standing
+        # on the floor: the warning says what is unknown instead of asserting.
+        kind = getattr(getattr(build.opening, "kind", None), "value", "")
+        unknown_sill = sill_height <= 0 and kind == "window"
         for panel in build.non_compliant_glass:
+            size = (f"⁦{panel.width:.0f} × {panel.height:.0f}⁩ מ״מ, "
+                    f"⁦{panel.build_up.describe()}⁩")
+            if unknown_sill:
+                build.warnings.append(
+                    f"שמשה ⁦{panel.mark}⁩ ({size}): גובה הסף לא הוזן, ולכן היא נבדקה כאילו "
+                    "החלון יורד עד הרצפה — שם נדרשת זכוכית בטיחותית. הזינו ״גובה סף״ כדי לבדוק נכון."
+                )
+                continue
             build.warnings.append(
-                f"שמשה {panel.mark} ({panel.describe()}) מחייבת זכוכית בטיחותית "
+                f"שמשה ⁦{panel.mark}⁩ ({size}) מחייבת זכוכית בטיחותית "
                 f"({_hebrew_reason(panel.safety_reason)}), אבל הזיגוג שנבחר אינו בטיחותי."
             )
 

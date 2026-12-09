@@ -221,7 +221,7 @@ class TestDocument:
 
         draft.set_line_price("W-01", 5000.0, by="דאדי", reason="סגירה")
         page = render_quotation(draft, language="he", internal=True)
-        assert "Margin after edits" in page
+        assert "רווח על הפתחים, אחרי עריכות" in page
         assert "סגירה" in page and "דאדי" in page
 
     def test_line_descriptions_follow_the_documents_language(self, draft):
@@ -312,7 +312,7 @@ class TestApi:
             f"/quote/draft/{state['quote_id']}/document?lang=he&internal=true"
         )
         assert "Margin" not in customer.text
-        assert "Margin after edits" in internal.text
+        assert "רווח על הפתחים, אחרי עריכות" in internal.text
 
 
 def test_sending_the_fixtures_again_keeps_the_prices_typed_in(draft):

@@ -272,9 +272,54 @@ class PageHeader(QWidget):
         self.actions.setSpacing(METRICS.space(2))
         layout.addLayout(self.actions)
 
+    #: Buttons shown in the header; the rest wait in one "עוד" menu. A row of
+    #: six equal buttons is a list to read, not a choice to make.
+    VISIBLE_ACTIONS = 3
+
     def add_action(self, widget: QWidget) -> QWidget:
-        self.actions.addWidget(widget)
+        from PySide6.QtWidgets import QPushButton
+
+        if not isinstance(widget, QPushButton):
+            self.actions.addWidget(widget)
+            return widget
+        shown = getattr(self, "_shown_buttons", 0)
+        if shown < self.VISIBLE_ACTIONS:
+            self._shown_buttons = shown + 1
+            self.actions.addWidget(widget)
+            return widget
+        # Kept, connected and clickable — only not drawn; the menu presses it.
+        widget.setParent(self)
+        widget.hide()
+        self._more_menu().addAction(widget.text()).setData(widget)
         return widget
+
+    def _more_menu(self) -> Any:
+        from PySide6.QtWidgets import QMenu, QToolButton
+
+        menu = getattr(self, "_menu", None)
+        if menu is not None:
+            return menu
+        more = QToolButton()
+        more.setObjectName("MoreButton")
+        more.setText("עוד  ▾")
+        more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(more)
+        menu.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+
+        def follow() -> None:
+            # The buttons' own state, as it is now: a disabled action stays so.
+            for action in menu.actions():
+                button = action.data()
+                action.setText(button.text())
+                action.setEnabled(button.isEnabled())
+                action.setToolTip(button.toolTip())
+
+        menu.aboutToShow.connect(follow)
+        menu.triggered.connect(lambda action: action.data().click())
+        more.setMenu(menu)
+        self.actions.addWidget(more)
+        self._menu, self.more_button = menu, more
+        return menu
 
     def set_subtitle(self, text: str) -> None:
         self.subtitle.setText(text)

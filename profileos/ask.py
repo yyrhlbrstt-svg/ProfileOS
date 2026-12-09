@@ -254,11 +254,15 @@ def _sales(context: dict[str, Any], today: date, text: str) -> Answer | None:
             if event.status.value == "won" and event.at[:10] >= start.isoformat():
                 won.append(job)
                 break
-    total = sum(job.quote_total for job in won)
+    from .projects.account import job_account
+
+    # The agreed value with approved extras — as the reports count it.
+    value = {job.job_id: job_account(job, ()).total_net for job in won}
+    total = sum(value.values())
     return Answer(
         f"{_money(total)} נסגרו {'החודש' if month else 'השנה'}",
         f"⁦{len(won)}⁩ פרויקטים שאושרו מאז ⁦{start:%d/%m/%Y}⁩, לפני מע״מ.",
-        [f"{job.customer_name or job.name} · {_money(job.quote_total)}" for job in won[:SHOWN]],
+        [f"{job.customer_name or job.name} · {_money(value[job.job_id])}" for job in won[:SHOWN]],
         page="Reports", go="לדוחות")
 
 
@@ -301,7 +305,8 @@ def _customer(context: dict[str, Any], today: date, text: str) -> Answer | None:
     theirs = [job for job in jobs if (job.customer_name or "").strip() == best]
     owed = sum(job_account(job, cheques).uncovered for job in theirs
                if job.status.value in ("won", "in_production", "installed"))
-    rows = [f"⁦{job.job_id}⁩ · {job.status.hebrew} · {_money(job.quote_total)}" for job in theirs]
+    rows = [f"⁦{job.job_id}⁩ · {job.status.hebrew} · {_money(job_account(job, ()).total_net)}"
+            for job in theirs]
     return Answer(
         f"{best}: {_n(len(theirs), 'פרויקט אחד', 'פרויקטים')}"
         + (f", חייבים {_money(owed)}" if owed > 0.5 else ""),
@@ -414,6 +419,17 @@ def answer(question: str, context: dict[str, Any] | None = None, *,
 
         context = gather_context()
     unread = set(context.get("unread") or [])
+    # "מה משפחת אורן חייבים?" is about that customer, not about everyone
+    # who owes: a question that names a customer and asks about money or
+    # their jobs is answered for that customer.
+    if _has(text, "חייב", "חייבים", "חוב", "יתרה", "שילמו", "פרויקט", "פרויקטים", "מצב"):
+        named = _customer(context, today, text)
+        if named is not None:
+            if "cheques" in unread:
+                return Answer("ספר הצ׳קים לא נקרא — אין תשובה עד שהוא משוחזר",
+                              "הקובץ פגום ולא שוחזר מהעותק הקודם. מערכת ← גיבוי ושחזור.",
+                              page="System", go="למערכת")
+            return named
     for fits, reply in _RULES:
         if fits(text):
             if reply in _NEEDS_CHEQUES and "cheques" in unread:
