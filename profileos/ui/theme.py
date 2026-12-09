@@ -1002,8 +1002,8 @@ QFrame#Instrument {{
 #Instrument QLabel, #Instrument QWidget#InstrumentBody, #Instrument QSvgWidget,
 #Instrument QWidget {{ background: transparent; }}
 #Instrument #Card[stat="true"], #Instrument #Card {{ background: transparent; border: none; }}
-#Instrument #CardTitle {{ color: #9FB0BE; font-size: {m.font_size}px; font-weight: 500; }}
-#Instrument #StatLabel {{ color: #8FA0AE; }}
+#Instrument #CardTitle {{ color: #B4C2CE; font-size: {m.font_size}px; font-weight: 500; }}
+#Instrument #StatLabel {{ color: #A3B2BF; }}
 #Instrument #StatValue {{ color: #F1F5F8; font-size: 26px; font-weight: 400; }}
 #Instrument #StatValue[empty="true"] {{ color: #5E6E7C; }}
 #Instrument #Card[lead="true"] #StatValue {{ font-size: 54px; font-weight: 300; letter-spacing: -1px; }}

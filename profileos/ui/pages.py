@@ -4334,8 +4334,9 @@ class ElementPage(Page):
             return
         self._show_build(build)
         self.header.set_subtitle(
-            f"תצוגה מקדימה: {opening.name} · "
-            f"\u2066{opening.width:.0f} × {opening.height:.0f}\u2069 מ״מ — "
+            # In words, so the order cannot be mistaken: width first.
+            f"תצוגה מקדימה: \u2066{opening.name}\u2069, רוחב \u2066{opening.width:.0f}\u2069 "
+            f"על גובה \u2066{opening.height:.0f}\u2069 מ״מ — "
             "לחץ ״בנה פתח״ כדי להוסיף לפרויקט"
         )
 
@@ -4420,7 +4421,7 @@ class ElementPage(Page):
                 colours[(index, 6)] = self.colours.danger
             pane_rows.append([
                 panel.mark, f"{panel.width:.0f} × {panel.height:.0f}",
-                panel.build_up.describe(), f"{panel.area:.3f}", f"{panel.mass:.1f}",
+                f"⁦{panel.build_up.describe()}⁩", f"{panel.area:.3f}", f"{panel.mass:.1f}",
                 f"{panel.build_up.u_value():.2f}", safety,
             ])
         self.panes.set_rows(pane_rows, numeric_columns=(3, 4, 5), colours=colours)
@@ -5039,6 +5040,7 @@ class MachiningPage(Page):
 
         code_card = Card("קוד מכונה")
         self.code = QPlainTextEdit(); self.code.setReadOnly(True)
+        self.code.setPlaceholderText("קוד המכונה יופיע כאן אחרי ״הפק תוכנית״ — לבדיקה לפני שהוא יוצא למכונה")
         self.code.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         code_card.add(self.code, 1)
         self.body.addWidget(code_card, 1)
@@ -5240,7 +5242,7 @@ class QuotePage(Page):
         from ..glazing.glass import STANDARD_BUILDUPS
 
         for build_up in STANDARD_BUILDUPS.values():
-            self.glass.addItem(build_up.describe(), build_up.id)
+            self.glass.addItem(f"⁦{build_up.describe()}⁩", build_up.id)
         self.glass.setCurrentIndex(1)
         self.finish = QComboBox()
         from ..quoting.editor import FINISHES
@@ -5337,7 +5339,8 @@ class QuotePage(Page):
         internal_card = Card("פנימי — לעולם לא מודפס בעותק הלקוח")
         self.waterfall = DataTable(["רכיב", "סכום"], empty_text="יופיע אחרי התמחור")
         internal_card.add(self.waterfall, 1)
-        self.notes = QPlainTextEdit(); self.notes.setReadOnly(True); self.notes.setMaximumHeight(100)
+        self.notes = QPlainTextEdit(); self.notes.setReadOnly(True)
+        self.notes.setMinimumHeight(METRICS.space(18)); self.notes.setMaximumHeight(METRICS.space(34))
         internal_card.add(self.notes)
         side_layout.addWidget(internal_card, 1)
 
@@ -6365,7 +6368,7 @@ class ShopFloorPage(Page):
         chosen = self.item.currentData()
         self.item.clear()
         for entry in order.items:
-            self.item.addItem(f"{entry.item_id} — {entry.description[:40]}", entry.item_id)
+            self.item.addItem(f"{entry.description[:48]} — ⁦{entry.item_id}⁩", entry.item_id)
         if chosen is not None:
             index = self.item.findData(chosen)
             if index >= 0:
@@ -6650,6 +6653,8 @@ class GlassPage(Page):
         self.body.addWidget(splitter, 1)
 
         self.material = QComboBox()
+        # A build-up is notation (6/16/4 lowE): it reads left to right.
+        self.material.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.material.currentTextChanged.connect(self._show_material)
         picker = QHBoxLayout()
         caption = QLabel("מפרט מוצג")
@@ -6750,7 +6755,7 @@ class GlassPage(Page):
             else:
                 proof = f"חסם {result.lower_bound}"
             rows.append([
-                material, result.total_pieces, result.sheet_count,
+                f"⁦{material}⁩", result.total_pieces, result.sheet_count,
                 f"{result.yield_pct:.2f}%", len(result.reusable_offcuts()),
                 result.stages_used or "—", proof,
             ])

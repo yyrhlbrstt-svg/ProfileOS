@@ -43,3 +43,19 @@ def test_figures_are_one_strip_and_the_home_opens_on_the_instrument():
     home.refresh()
     assert home.hello.text() and home.business.tiles["backlog"].property("lead") is True
     window.close()
+
+
+def test_a_floor_piece_reads_in_hebrew_from_its_first_letter():
+    from profileos.elements import ElementBuilder
+    from profileos.elements.model import Opening
+    from profileos.mes.tracking import work_order_from_builds
+
+    build = ElementBuilder().build(
+        Opening(element_id="EL-1", name="W1", width=1500, height=1200, system_id="generic"))
+    order = work_order_from_builds([build], project_id="J-1")
+    pieces = [item for item in order.items if item.kind.value == "profile_piece"]
+    assert pieces
+    for item in pieces:
+        first = next(ch for ch in item.description if ch.isalpha())
+        assert "֐" <= first <= "׿", item.description      # Hebrew, not a code
+        assert ".0⁩" not in item.description                          # 1800, not 1800.0

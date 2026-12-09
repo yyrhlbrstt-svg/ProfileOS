@@ -362,8 +362,10 @@ def work_order_from_builds(
                             item_id=item_id,
                             kind=ItemKind.PROFILE_PIECE,
                             description=(
-                                f"{cut.profile_id} ⁦{cut.length:.1f}⁩ מ\"מ — "
-                                f"{role_hebrew.get(cut.role, cut.role)}"
+                                # The Hebrew first: a line that opens on a Latin
+                                # code is laid out left to right, all of it.
+                                f"{role_hebrew.get(cut.role, cut.role)} — "
+                                f"⁦{cut.length:g}⁩ מ״מ, ⁦{cut.profile_id}⁩"
                             ),
                             project_id=project_id,
                             element_ref=opening.element_id,
