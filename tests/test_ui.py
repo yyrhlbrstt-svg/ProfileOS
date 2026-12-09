@@ -713,12 +713,14 @@ class TestHomePage:
         assert home.STEPS[active][1] in home.next_label.text()
 
     def test_empty_session_starts_at_the_first_step(self, window):
+        """The first step a job needs is its openings: a profile drawing (and a
+        CNC programme) are shown but never pointed at."""
         home = window.go_to_page("Home")
         pump()
-        assert home._step_buttons[0].property("state") == "active"
-        assert all(
-            b.property("state") == "pending" for b in home._step_buttons[1:]
-        )
+        states = {title: button.property("state")
+                  for button, (title, _he, _attr) in zip(home._step_buttons, home.STEPS)}
+        assert states["Element"] == "active"
+        assert all(state == "pending" for title, state in states.items() if title != "Element")
 
     def test_pipeline_step_navigates(self, window):
         home = window.go_to_page("Home")
