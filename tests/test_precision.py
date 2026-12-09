@@ -330,3 +330,24 @@ def test_the_home_page_never_points_at_an_optional_step(qt_window):
     home.refresh()
     assert "פרופיל" not in home.next_label.text()
     assert "CNC" not in home.next_label.text()
+
+
+def test_the_nesting_page_starts_from_the_shops_blade_and_bars(qt_window):
+    """The questionnaire's blade and bar lengths are what the nesting page
+    cuts with — not a built-in 3.5 mm and 6000 mm."""
+    from profileos.core.config import get_settings
+
+    nesting = get_settings().nesting
+    before = (nesting.kerf_mm, list(nesting.stock_lengths_mm))
+    try:
+        nesting.kerf_mm, nesting.stock_lengths_mm = 4.2, [6500.0]
+        page = qt_window.page("Nesting")
+        page._synced = None
+        page.refresh()
+        assert page.kerf.value() == 4.2 and page.stock.currentText() == "6500"
+        page.kerf.setValue(3.0)                 # changed by hand: kept
+        nesting.kerf_mm = 5.0
+        page.refresh()
+        assert page.kerf.value() == 3.0
+    finally:
+        nesting.kerf_mm, nesting.stock_lengths_mm = before

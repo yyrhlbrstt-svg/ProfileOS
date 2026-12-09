@@ -453,7 +453,12 @@ class NewServiceCallDialog(_FormDialog):
         self.delivered = QDateEdit()
         self.delivered.setCalendarPopup(True)
         self.delivered.setDisplayFormat("dd/MM/yyyy")
-        self.delivered.setDate(date.today())
+        # Not known is said as such: today would start the warranty from
+        # the day of the call. Filled from the job when its number is given.
+        self.delivered.setMinimumDate(date(2000, 1, 1))
+        self.delivered.setSpecialValueText("לא ידוע")
+        self.delivered.setDate(date(2000, 1, 1))
+        self.delivered.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
 
         self.description = QPlainTextEdit()
         self.description.setPlaceholderText("במילים של הלקוח")
@@ -466,21 +471,78 @@ class NewServiceCallDialog(_FormDialog):
             ("תיאור", self.description),
         ):
             self.grid.add(label, widget)
+        self.problem = QLabel("")
+        self.problem.setObjectName("FieldError")
+        self.problem.setWordWrap(True)
+        self.layout().insertWidget(1, self.problem)
 
         self.customer.textChanged.connect(
             lambda text: self.ok_button.setEnabled(bool(text.strip()))
         )
+        self.job_id.editingFinished.connect(self._from_job)
         self.ok_button.setEnabled(False)
         self.customer.setFocus()
+        self._job: Any = None
+
+    def _find_job(self) -> Any:
+        text = self.job_id.text().strip().upper()
+        if not text:
+            return None
+        try:
+            from ..projects import default_store
+
+            return default_store().load(text)
+        except Exception:  # noqa: BLE001 - not found is said on accept
+            return None
+
+    def _from_job(self) -> None:
+        """A known job fills in who, their phone and the handover date."""
+        job = self._find_job()
+        self._job = job
+        if job is None:
+            return
+        from datetime import date
+
+        from ..projects import JobStatus
+        from ..sharing import customer_phone
+
+        if not self.customer.text().strip():
+            self.customer.setText(getattr(job, "customer_name", "") or job.name)
+        if not self.phone.text().strip():
+            self.phone.setText(customer_phone(job))
+        handed = next((event.at for event in reversed(job.history)
+                       if event.status is JobStatus.INSTALLED), "")
+        try:
+            self.delivered.setDate(date.fromisoformat(str(handed)[:10]))
+        except ValueError:
+            pass
+
+    def accept(self) -> None:
+        from ..projects.contacts import phone_problem
+
+        problems = []
+        wrong = phone_problem(self.phone.text())
+        if wrong:
+            problems.append(f"טלפון: {wrong}.")
+        if self.job_id.text().strip() and self._find_job() is None:
+            problems.append(f"לא נמצא פרויקט ⁦{self.job_id.text().strip()}⁩ — "
+                            "בדקו את המספר או השאירו ריק.")
+        if problems:
+            self.problem.setText(" ".join(problems))
+            return
+        super().accept()
 
     def values(self) -> dict[str, Any]:
+        from ..projects.contacts import format_phone
+
         return {
             "customer": self.customer.text().strip(),
-            "phone": self.phone.text().strip(),
-            "job_id": self.job_id.text().strip(),
+            "phone": (format_phone(self.phone.text()) if self.phone.text().strip() else ""),
+            "job_id": self.job_id.text().strip().upper(),
             "element": self.element.text().strip(),
             "symptom": self.symptom.currentData(),
-            "delivered": self.delivered.date().toPython(),
+            "delivered": (None if self.delivered.date() == self.delivered.minimumDate()
+                          else self.delivered.date().toPython()),
             "description": self.description.toPlainText().strip(),
         }
 
@@ -1948,7 +2010,7 @@ class AppointmentDialog(_FormDialog):
             index = self.job.findData(job.job_id)
             if index < 0:
                 self._jobs.append(job)
-                self.job.addItem(f"{job.job_id} · {job.name}", job.job_id)
+                self.job.addItem(f"⁦{job.job_id}⁩ · {job.name}", job.job_id)
                 index = self.job.count() - 1
             self.job.setCurrentIndex(index)
 

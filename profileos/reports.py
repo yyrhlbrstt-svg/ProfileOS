@@ -183,12 +183,14 @@ class SalesReport:
         found: list[str] = []
         if self.unpriced:
             found.append(
-                f"⁦{self.unpriced}⁩ תיקים בתקופה בלי סכום הצעה — הם נספרו "
-                "ולא נכללו בכסף"
+                (f"תיק אחד בתקופה בלי סכום הצעה — הוא נספר ולא נכלל בכסף"
+                 if self.unpriced == 1 else
+                 f"⁦{self.unpriced}⁩ תיקים בתקופה בלי סכום הצעה — הם נספרו "
+                 "ולא נכללו בכסף")
             )
         if 0 < self.decided < THIN_EVIDENCE:
             found.append(
-                f"רק ⁦{self.decided}⁩ הצעות הוכרעו בתקופה — אחוז הסגירה כאן "
+                f"{'רק הצעה אחת הוכרעה' if self.decided == 1 else f'רק ⁦{self.decided}⁩ הצעות הוכרעו'} בתקופה — אחוז הסגירה כאן "
                 "הוא חשבון ולא מגמה"
             )
         return found

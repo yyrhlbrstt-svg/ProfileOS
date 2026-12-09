@@ -114,7 +114,9 @@ Item {
     }
     PrincipledMaterial {
         id: plaster
-        baseColor: "#E4DFD7"
+        // On the light studio a pale plaster lit head-on reads as the
+        // background itself: a warmer, deeper stone keeps the wall a wall.
+        baseColor: root.lightGround ? "#B9AF9F" : "#E4DFD7"
         roughness: 0.95
         cullMode: Material.NoCulling
     }

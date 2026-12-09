@@ -161,6 +161,21 @@ def _geometry(meshes: list[Any], offset: tuple[float, float, float]) -> Any:
     return geometry
 
 
+
+def _parapet_of(opening: Any) -> float:
+    """How far below the opening the wall goes to the floor [mm]: nothing
+    under a door or a shopfront, the sill height when the form gave one."""
+    if opening is None:
+        return 900.0
+    kind = str(getattr(getattr(opening, "kind", ""), "value", getattr(opening, "kind", "")))
+    if kind in ("door", "shopfront"):
+        return 0.0
+    try:
+        said = float((getattr(opening, "metadata", None) or {}).get("sill_height") or 0.0)
+    except (TypeError, ValueError):
+        said = 0.0
+    return said if said > 0 else 900.0
+
 class Viewer3D(QWidget):
     """A real-time view of one opening, with the controls a showroom needs."""
 
@@ -218,6 +233,7 @@ class Viewer3D(QWidget):
             return False
         from ..viz3d import ViewStyle, build_element_scene
 
+        self._parapet = _parapet_of(getattr(build, "opening", None))
         try:
             scene = build_element_scene(build, style=ViewStyle(show_glass=True))
         except Exception:  # noqa: BLE001 - a half-typed form keeps the last picture
@@ -226,9 +242,11 @@ class Viewer3D(QWidget):
         self.show_scene(scene, keep_camera=keep_camera)
         return True
 
-    def show_scene(self, scene: Any, *, keep_camera: bool = True) -> None:
+    def show_scene(self, scene: Any, *, keep_camera: bool = True, opening: Any = None) -> None:
         if self._root is None:
             return
+        if opening is not None:
+            self._parapet = _parapet_of(opening)
         low, high = scene.bounds
         centre = tuple((low[i] + high[i]) / 2.0 for i in range(3))
         size = tuple(high[i] - low[i] for i in range(3))
@@ -287,7 +305,9 @@ class Viewer3D(QWidget):
         root.setProperty("glassGeometry", make(glass))
         root.setProperty("panelGeometry", make(panels))
         root.setProperty("gasketGeometry", make(gaskets))
-        root.setProperty("wallGeometry", make(self._wall(scene, low, high)))
+        parapet = float(getattr(self, "_parapet", 900.0))
+        root.setProperty("parapet", parapet)
+        root.setProperty("wallGeometry", make(self._wall(scene, low, high, parapet)))
         root.setProperty("leaves", leaf_items)
         root.setProperty("modelHeight", float(size[1]))
         root.setProperty("modelDepth", float(max(size[2], 40.0)))
@@ -305,7 +325,7 @@ class Viewer3D(QWidget):
         self._keep = keep
 
     @staticmethod
-    def _wall(scene: Any, low: tuple, high: tuple) -> list[Any]:
+    def _wall(scene: Any, low: tuple, high: tuple, parapet: float = 900.0) -> list[Any]:
         """A plastered wall around the opening, to see it in place."""
         from ..viz3d.extrude import plate
 
@@ -319,9 +339,10 @@ class Viewer3D(QWidget):
             (margin, height, low[0] - margin / 2.0, (low[1] + high[1]) / 2.0),
             (margin, height, high[0] + margin / 2.0, (low[1] + high[1]) / 2.0),
         ]
-        # The parapet under the opening, down to the floor the scene stands on.
-        parapet = 900.0
-        pieces.append((width, parapet, (low[0] + high[0]) / 2.0, low[1] - parapet / 2.0))
+        # The parapet under the opening, down to the floor the scene stands
+        # on — none under a door, which stands on the floor itself.
+        if parapet > 0:
+            pieces.append((width, parapet, (low[0] + high[0]) / 2.0, low[1] - parapet / 2.0))
         pieces[1] = (margin, height + parapet, low[0] - margin / 2.0,
                      (low[1] - parapet + high[1]) / 2.0)
         pieces[2] = (margin, height + parapet, high[0] + margin / 2.0,

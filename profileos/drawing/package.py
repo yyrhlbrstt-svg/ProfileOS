@@ -126,19 +126,40 @@ def elevation_sheets(
             title_block=_title_block(info, index, _bilingual("drawing.elevation", info.language, plural=True), f"1:{scale}"),
             revisions=list(info.revisions),
         )
-        frames = grid_frames(_views_area(sheet), columns=len(group), rows=1)
+        # The first sheet keeps a strip at the bottom for the legend.
+        area = _views_area(sheet, legend=not sheets)
+        frames = grid_frames(area, columns=len(group), rows=1)
+        # The stated scale if every view fits in its frame; otherwise the
+        # next standard scale that does — never a view off the sheet.
+        chosen = scale
+        for candidate in [scale] + [s for s in STANDARD_SCALES if s > scale]:
+            chosen = candidate
+            trial = [Viewport(drawing=elevation(b, style=ElevationStyle(scale=candidate,
+                                                                        show_mark=False)),
+                              scale=candidate, frame=f) for b, f in zip(group, frames)]
+            if all(view.fits() for view in trial):
+                break
+        if chosen != scale:
+            sheet.title_block = _title_block(
+                info, index, _bilingual("drawing.elevation", info.language, plural=True),
+                f"1:{chosen}")
         for build, frame in zip(group, frames):
-            drawing = elevation(build, style=ElevationStyle(scale=scale))
+            drawing = elevation(build, style=ElevationStyle(scale=chosen, show_mark=False))
+            quantity = f" ×{build.opening.quantity}" if build.opening.quantity > 1 else ""
             sheet.add(
                 Viewport(
                     drawing=drawing,
-                    scale=scale,
+                    scale=chosen,
                     frame=frame,
-                    label=build.opening.name or build.opening.element_id,
+                    label=(build.opening.name or build.opening.element_id) + quantity,
                 )
             )
         sheets.append(sheet)
     return sheets
+
+
+#: Scales a drawing office uses for elevations, smallest reduction first.
+STANDARD_SCALES = (10, 20, 25, 50, 75, 100, 200)
 
 
 def detail_sheet(
@@ -180,10 +201,19 @@ def detail_sheet(
     return sheet, sorted(set(notes))
 
 
-def _views_area(sheet: Sheet) -> tuple[float, float, float, float]:
-    """The drawing area, less the strip the title block occupies."""
+#: The strip kept at the bottom of the first elevation sheet for the legend.
+LEGEND_STRIP = 38.0
+
+
+def _views_area(sheet: Sheet, *, legend: bool = False) -> tuple[float, float, float, float]:
+    """The drawing area, less the strip the title block occupies — and, on
+    the sheet that carries it, the legend's strip, so no label sits under it."""
     x, y, width, height = sheet.drawing_area()
-    return (x, y + 14.0, width - sheet.block_width - 8.0, height - 18.0)
+    # Above the title block's header and revision table (which stand on its
+    # rows), the full width of the sheet; never touching the border.
+    low = (LEGEND_STRIP if legend else 14.0) + 30.0
+    pad = 8.0
+    return (x + pad, y + low, width - 2 * pad, height - low - pad)
 
 
 def build_package(

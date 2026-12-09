@@ -139,6 +139,21 @@ def _openings(n: int, one_adj: str = "", many_adj: str = "") -> str:
     return f"⁦{n}⁩ פתחים" + (f" {many_adj}" if many_adj else "")
 
 
+def _he_count(n: int, one: str, many: str) -> str:
+    """Hebrew agrees with its number: "קובץ אחד", "⁦3⁩ קבצים"."""
+    return one if n == 1 else f"⁦{n}⁩ {many}"
+
+
+def _hebrew_part(text: str) -> str:
+    """The Hebrew half of a sheet's "עברית / English" wording, for the screen;
+    the sheet itself keeps both, since a contractor may read either."""
+    import re as _re
+
+    parts = [part.strip() for part in text.split(" / ")]
+    hebrew = [part for part in parts if _re.search(r"[\u0590-\u05FF]", part)]
+    return " / ".join(hebrew) if hebrew else text
+
+
 def _units(n: int) -> str:
     return "יחידה אחת" if n == 1 else f"⁦{n}⁩ יחידות"
 
@@ -1190,7 +1205,7 @@ class HomePage(Page):
                 ),
                 "backlog": (
                     f"⁦{backlog_value:,.0f} ₪⁩" if backlog_value else f"⁦{len(backlog)}⁩",
-                    (f"⁦{len(backlog)}⁩ עבודות לביצוע, לפני מע״מ" if backlog_value
+                    (f"{_he_count(len(backlog), 'עבודה אחת', 'עבודות')} לביצוע, לפני מע״מ" if backlog_value
                      else "אין עבודות בתור"),
                 ),
             })
@@ -1924,7 +1939,7 @@ class ProjectsPage(Page):
             return
         account = job_account(job, self._cheques_for_accounts())
         if account.uncovered <= 0.5:
-            self.status(f"{job.job_id}: אין יתרה פתוחה — " + account.describe())
+            self.status(f"⁦{job.job_id}⁩: אין יתרה פתוחה — " + account.describe())
             return
         if job.open_snags:
             from PySide6.QtWidgets import QMessageBox
@@ -1963,7 +1978,7 @@ class ProjectsPage(Page):
         except Exception as exc:  # noqa: BLE001 - the message still goes; said
             self.report(exc, "ההודעה נפתחה, אבל תאריך השליחה לא נרשם בפרויקט")
         open_whatsapp(customer_phone(job), message, self)
-        self.status(f"נפתח וואטסאפ עם היתרה של {job.job_id} — בדקו ושלחו")
+        self.status(f"נפתח וואטסאפ עם היתרה של ⁦{job.job_id}⁩ — בדקו ושלחו")
         self.refresh()
 
     def _deposit_missing(self, job: Any) -> bool:
@@ -2006,7 +2021,7 @@ class ProjectsPage(Page):
                 return
             self.refresh()
             left = len(job.open_needs)
-            self.status(f"{job.job_id}: " + (f"מחכים ללקוח ל־⁦{left}⁩ דברים" if left
+            self.status(f"⁦{job.job_id}⁩: " + (f"מחכים ללקוח ל־⁦{left}⁩ דברים" if left
                                             else "קיבלנו מהלקוח את כל מה שצריך"))
         if dialog.send_requested:
             if not job.open_needs and not deposit:
@@ -2049,7 +2064,7 @@ class ProjectsPage(Page):
                 return
             self.refresh()
             left = len(job.open_snags)
-            self.status(f"{job.job_id}: " + (f"נשארו ⁦{left}⁩ תיקונים" if left
+            self.status(f"⁦{job.job_id}⁩: " + (f"נשארו ⁦{left}⁩ תיקונים" if left
                                             else "כל התיקונים בוצעו"))
         if dialog.send_requested:
             message = snag_message(
@@ -2583,7 +2598,7 @@ class ProjectsPage(Page):
 
         self.session.set_job(job)
         self.refresh()
-        self.status(f"נפתח פרויקט {job.job_id} — {job.name}")
+        self.status(f"נפתח פרויקט ⁦{job.job_id}⁩ — {job.name}")
 
     def paste_openings(self) -> int:
         """Openings from a pasted list, added to the chosen job's openings."""
@@ -2672,9 +2687,9 @@ class ProjectsPage(Page):
             opened = (f"נפתח ⁦{job.job_id}⁩ — "
                       + ("נטען פתח אחד" if loaded == 1 else f"נטענו ⁦{loaded}⁩ פתחים"))
         elif job.trade.value == "plumbing":
-            opened = f"נפתח {job.job_id} — עבודת אינסטלציה"
+            opened = f"נפתח ⁦{job.job_id}⁩ — עבודת אינסטלציה"
         else:
-            opened = f"נפתח {job.job_id} — עדיין אין בו פתחים"
+            opened = f"נפתח ⁦{job.job_id}⁩ — עדיין אין בו פתחים"
         self.status(opened)
         self.refresh()
 
@@ -2693,7 +2708,7 @@ class ProjectsPage(Page):
         box.setWindowTitle("יש תכנון שלא תויק")
         box.setText(
             f"על המסך ⁦{count}⁩ פתחים שלא שייכים לאף פרויקט.\n\n"
-            f"להוסיף אותם לפרויקט {job.job_id} — {job.name}?"
+            f"להוסיף אותם לפרויקט ⁦{job.job_id}⁩ — {job.name}?"
         )
         carry = box.addButton("הוסף לפרויקט", QMessageBox.ButtonRole.AcceptRole)
         aside = box.addButton("שמור בצד כטיוטה", QMessageBox.ButtonRole.DestructiveRole)
@@ -2795,7 +2810,7 @@ class ProjectsPage(Page):
         if self.session.job is not None and self.session.job.job_id == job.job_id:
             self.session.set_job(job)
         self.refresh()
-        self.status(f"{job.job_id} עודכן ל{target.hebrew}"
+        self.status(f"⁦{job.job_id}⁩ עודכן ל{target.hebrew}"
                     + (" · ביקור ההתקנה ביומן סומן כבוצע" if closed else ""))
 
     def _last_sent_revision(self, job_id: str) -> int:
@@ -2834,7 +2849,7 @@ class ProjectsPage(Page):
             # A damaged file is not "no versions": it is said, as it is.
             self.report(problem, "קובץ גרסאות ההצעה פגום — מוצג מה שנקרא, ושום דבר לא יישמר עליו")
         if history is None or not len(history):
-            self.status(f"{job.job_id}: עוד לא נשלחה הצעה מהמערכת — אין גרסאות")
+            self.status(f"⁦{job.job_id}⁩: עוד לא נשלחה הצעה מהמערכת — אין גרסאות")
             return
         dialog = RevisionsDialog(history, accepted=job.accepted_revision, parent=self)
         dialog.exec()
@@ -2925,7 +2940,7 @@ class ProjectsPage(Page):
         except Exception as exc:  # noqa: BLE001
             self.report(exc, "לא ניתן להפיק את תיק העבודה")
             return
-        self.status(f"תיק העבודה נשמר: {written}")
+        self.status(f"תיק העבודה נשמר: ⁦{written}⁩")
 
     # -- customers ---------------------------------------------------------- #
     def _costing_tab(self) -> QWidget:
@@ -2980,7 +2995,7 @@ class ProjectsPage(Page):
         self.costing_table.set_rows(
             [[label, value] for label, value in costing.summary_rows()]
         )
-        self.costing_headline.setText(f"{job.job_id} · {job.name} — {costing.verdict()}")
+        self.costing_headline.setText(f"⁦{job.job_id}⁩ · {job.name} — {costing.verdict()}")
         self.costing_headline.setStyleSheet(
             f"color: {self.colours.danger if costing.is_losing else self.colours.text};"
         )
@@ -3351,7 +3366,7 @@ class ProjectsPage(Page):
 
         job = self.session.job
         self.header.set_subtitle(
-            f"פתוח: {job.job_id} — {job.name}" if job is not None
+            f"פתוח: ⁦{job.job_id}⁩ — {job.name}" if job is not None
             else "תיקי עבודה, לקוחות ומצב ההזמנות"
         )
 
@@ -3511,7 +3526,7 @@ class ProfilePage(Page):
             f"{section.topology.chamber_count} תאים"
         )
         self.show_features(section, properties.material_id)
-        self.status(f"נותח {path.name}")
+        self.status(f"נותח ⁦{path.name}⁩")
         self.run_check()
 
     def show_features(self, section: Any, material: str | None) -> None:
@@ -3769,10 +3784,15 @@ class ElementPage(Page):
 
         from ..glazing import STANDARD_BUILDUPS
 
+        import re as _re
+
         hebrew_kinds = {"mono": "מונוליטית", "dgu": "בידודית", "tgu": "טריפל", "lam": "טריפלקס"}
         for key, unit in STANDARD_BUILDUPS.items():
             kind = next((name for prefix, name in hebrew_kinds.items() if key.startswith(prefix)), "")
-            self.glass.addItem(f"U \u2066{unit.u_value():.2f}\u2069 — {kind} \u2066{unit.describe()}\u2069", key)
+            # Short enough for the form's column: "6/16/4 lowE", the U-value
+            # after it; the full build-up is the tooltip.
+            short = _re.sub(r"\s*/\s*", "/", _re.sub(r"mm|AR", "", unit.describe())).strip()
+            self.glass.addItem(f"{kind} \u2066{short}\u2069 · U \u2066{unit.u_value():.2f}\u2069", key)
             self.glass.setItemData(self.glass.count() - 1, unit.describe(), Qt.ItemDataRole.ToolTipRole)
         self.glass.setCurrentIndex(min(1, self.glass.count() - 1))
         # A door is glazed in safety glass and stands on its threshold: the
@@ -4867,7 +4887,7 @@ class DrawingsPage(Page):
         self.sheet_picker.clear()
         for sheet in package.sheets:
             block = sheet.title_block
-            self.sheet_picker.addItem(f"{block.number} — {block.title}")
+            self.sheet_picker.addItem(f"⁦{block.number}⁩ — {_hebrew_part(block.title)} · ⁦{block.scale}⁩")
         self.sheet_picker.blockSignals(False)
         if package.sheets:
             self.sheet_picker.setCurrentIndex(0)
@@ -4876,10 +4896,14 @@ class DrawingsPage(Page):
         self.stats.update_many({
             "sheets": (str(len(package.sheets)), "בסט"),
             "details": (str(len(self._details())), "מפגשים נחתכו"),
-            "scale": (f"1:{self.elevation_scale.currentData()}", "חזיתות"),
+            # The scale the elevations were drawn at — a larger reduction
+            # when they would not fit the sheet at the one chosen.
+            "scale": (package.sheets[0].title_block.scale if package.sheets
+                      else f"1:{self.elevation_scale.currentData()}", "חזיתות"),
             "revision": (info.revision, "לאישור"),
         })
-        self.stamp.setText("  ·  ".join(package.stamps) if package.stamps else "")
+        self.stamp.setText("  ·  ".join(_hebrew_part(stamp) for stamp in package.stamps)
+                           if package.stamps else "")
         self.status("הופק גיליון אחד" if len(package.sheets) == 1
                     else f"הופקו ⁦{len(package.sheets)}⁩ גיליונות")
 
@@ -4977,6 +5001,11 @@ class NestingPage(Page):
         ):
             self.strategy.addItem(label, value)
         self.profile = QComboBox()
+        # A code is read whole: "GEN-BEAD", never "EN-BEAD".
+        self.profile.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.profile.setMinimumWidth(METRICS.space(36))
+        self._synced: tuple[float, str] | None = None
+        self._sync_from_settings()
         for label, widget in [("עובי להב", self.kerf), ("אורכי מלאי", self.stock),
                               ("אסטרטגיה", self.strategy), ("פרופיל", self.profile)]:
             caption = QLabel(label); caption.setObjectName("FieldLabel")
@@ -5004,7 +5033,27 @@ class NestingPage(Page):
 
         self.profile.currentTextChanged.connect(self._show_profile)
 
+    def _sync_from_settings(self) -> None:
+        """The shop's own blade and bar lengths — the ones the questionnaire
+        and the system page set — unless they were changed here by hand."""
+        try:
+            from ..core.config import get_settings
+
+            nesting = get_settings().nesting
+            kerf = float(nesting.kerf_mm)
+            stock = ",".join(f"{length:g}" for length in nesting.stock_lengths_mm)
+        except Exception:  # noqa: BLE001 - the form's own defaults stand
+            return
+        current = (self.kerf.value(), self.stock.currentText())
+        if self._synced is not None and current != self._synced:
+            return          # changed by hand on this page: kept
+        self.kerf.setValue(kerf)
+        if stock:
+            self.stock.setEditText(stock)
+        self._synced = (self.kerf.value(), self.stock.currentText())
+
     def refresh(self) -> None:
+        self._sync_from_settings()
         self.header.set_subtitle(
             f"{_openings(len(self.session.builds), 'ממתין', 'ממתינים')}"
             if self.session.builds else "תכנן פתח קודם — בעמוד ״פתח״"
@@ -5334,7 +5383,8 @@ class MachiningPage(Page):
         self.header.set_subtitle(
             f"{preview.filename} · \u2066{preview.size:,}\u2069 בתים · {len(job.all_operations())} עיבודים"
         )
-        self.status(f"הופקו {len(results)} קבצים עם {self.driver.currentData()}")
+        self.status(f"{'הופק קובץ אחד' if len(results) == 1 else f'הופקו ⁦{len(results)}⁩ קבצים'}"
+                    f" ל{self.driver.currentText()}")
 
     def save(self) -> None:
         if not self._results:
@@ -5502,6 +5552,8 @@ class QuotePage(Page):
 
         options_card = Card("חלופות")
         self.options = DataTable(["חלופה", "מפרט", "לפני מע״מ", "±"], empty_text="אחרי התמחור אפשר להוסיף חלופה (סדרה, זכוכית, גוון) ולהשוות")
+        self.options.stretch(1)
+        self.options.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         options_card.add(self.options, 1)
         add_option = QPushButton("הוסף חלופה תרמית")
         add_option.clicked.connect(self.add_option)
@@ -6273,7 +6325,7 @@ class QuotePage(Page):
         except Exception:  # noqa: BLE001 - the quotation itself already went out
             _log.exception("Could not schedule follow-ups for %s", job.job_id)
 
-        self.status(f"{job.job_id} עודכן: {job.status.hebrew}" + revision_note)
+        self.status(f"⁦{job.job_id}⁩ עודכן: {job.status.hebrew}" + revision_note)
 
 
 # --------------------------------------------------------------------------- #
@@ -6703,7 +6755,7 @@ class ShopFloorPage(Page):
         if not path:
             return
         write_job_card(order, path, self.session.builds)
-        self.status(f"נשמר {path}")
+        self.status(f"נשמר ⁦{path}⁩")
 
     def export_labels(self) -> None:
         """One label per physical piece, laid out on real label stock.
@@ -6738,7 +6790,7 @@ class ShopFloorPage(Page):
         except Exception as exc:  # noqa: BLE001
             self.report(exc, "הדפסת המדבקות נכשלה")
             return
-        self.status(f"{run.describe()} · {path}")
+        self.status(f"{run.describe()} · ⁦{path}⁩")
 
 
 
@@ -6836,6 +6888,9 @@ class GlassPage(Page):
         self.summary = DataTable(
             ["מפרט", "שמשות", "לוחות", "ניצולת", "שאריות", "שלבים", "הוכחה"], empty_text="״שבץ זכוכית״ — והלוחות לכל מפרט יופיעו כאן"
         )
+        # The build-up is what the glazier reads: whole, never "…".
+        self.summary.stretch(0)
+        self.summary.setTextElideMode(Qt.TextElideMode.ElideNone)
         splitter.addWidget(self.summary)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 1)
@@ -7047,7 +7102,7 @@ class GlassPage(Page):
         if not path:
             return
         write_glass_order(order, path)
-        self.status(f"{order.describe()} · {path}")
+        self.status(f"{order.describe()} · ⁦{path}⁩")
 
 
 # --------------------------------------------------------------------------- #
@@ -7616,7 +7671,7 @@ class PlumbingPage(Page):
         except Exception as exc:  # noqa: BLE001
             self.report(exc, "הייצוא נכשל")
             return
-        self.status(f"כתב הכמויות נשמר: {path}")
+        self.status(f"כתב הכמויות נשמר: ⁦{path}⁩")
 
     def refresh(self) -> None:
         # The open job's own fixture counts, once per job, so this page shows
@@ -7853,7 +7908,7 @@ class ServicePage(Page):
             self.report(exc, "לא ניתן לרשום את הקריאה")
             return
         self.refresh()
-        self.status(f"נרשמה קריאה {call.call_id} — {call.symptom.hebrew}")
+        self.status(f"נרשמה קריאה ⁦{call.call_id}⁩ — {call.symptom.hebrew}")
 
     def plan_service_visit(self) -> None:
         from ..projects.agenda import default_agenda
@@ -7942,7 +7997,7 @@ class ServicePage(Page):
             return
         self._register().update(call)
         self.refresh()
-        self.status(f"נסגרה {call.call_id} — {call.cause.hebrew}")
+        self.status(f"נסגרה ⁦{call.call_id}⁩ — {call.cause.hebrew}")
 
     def _selected(self) -> Any:
         model = self.calls_table.selectionModel()
@@ -8768,7 +8823,7 @@ class DeliveryPage(Page):
         if not path:
             return
         write_handover(pack, path)
-        self.status(f"{pack.describe()} · {path}")
+        self.status(f"{pack.describe()} · ⁦{path}⁩")
 
 
 class _EmptyJob:
@@ -9562,7 +9617,7 @@ class CataloguePage(Page):
                 default_findings().set_local_path(finding.finding_id, str(path))
             except Exception as exc:  # noqa: BLE001 - the file is there either way
                 _log.warning("Could not note the download: %s", exc)
-            self.status(f"נשמר: {path}")
+            self.status(f"נשמר: ⁦{path}⁩")
             then(Path(path))
 
         run_in_background(lambda: download(finding, fetch=self.fetch), done)
@@ -9641,7 +9696,7 @@ class CataloguePage(Page):
             suffix = path.suffix.lower()
             if suffix == ".zip":
                 folder = downloads_dir() / "חבילות"
-                self.status(f"פותח את {path.name}…")
+                self.status(f"פותח את ⁦{path.name}⁩…")
 
                 def opened(target: Any, error: BaseException | None) -> None:
                     if error is not None:
@@ -9904,6 +9959,12 @@ class CataloguePage(Page):
             ["סדרה", "יצרן", "שם", "משפחה", "להצעה", "לחיתוך", "מקור", "קטלוג מאושר"],
             empty_text="ספריית המערכות ריקה",
         )
+        # The source is where a figure came from — read whole, not as "…".
+        self.systems_table.stretch(6)
+        self.systems_table.setWordWrap(True)
+        self.systems_table.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.systems_table.horizontalHeader().sectionResized.connect(
+            lambda *_: self.systems_table.resizeRowsToContents())
         layout.addWidget(self.systems_table, 1)
 
         self.systems_status = QLabel()
@@ -12363,7 +12424,7 @@ class SurveyPage(Page):
             writer = csv.writer(handle)
             writer.writerow(Survey.SHEET_HEADERS)
             writer.writerows(self._survey.sheet_rows())
-        self.status(f"נשמר {path}")
+        self.status(f"נשמר ⁦{path}⁩")
 
     def apply_to_elements(self) -> None:
         """Carry the field-measured frame sizes into the job's real cut list.
@@ -12659,7 +12720,7 @@ class ReportsPage(Page):
         self.stats.update_many({
             "won": (
                 f"⁦{report.won_value:,.0f} ₪⁩",
-                f"⁦{report.won_count}⁩ תיקים · לפני מע״מ, עם תוספות שאושרו",
+                f"{_he_count(report.won_count, 'תיק אחד', 'תיקים')} · לפני מע״מ, עם תוספות שאושרו",
             ),
             "rate": (
                 f"⁦{rate.value:.0f}%⁩" if report.decided else "—",
@@ -12668,7 +12729,7 @@ class ReportsPage(Page):
             "average": (f"⁦{average.value:,.0f} ₪⁩", ""),
             "backlog": (
                 f"⁦{live.open_value:,.0f} ₪⁩",
-                f"⁦{sum(live.counts.values())}⁩ תיקים · כולל הצעות שממתינות לתשובה",
+                f"{_he_count(sum(live.counts.values()), 'תיק אחד', 'תיקים')} · כולל הצעות שממתינות לתשובה",
             ),
             "late": (
                 f"⁦{len(live.overdue)}⁩",
@@ -13056,7 +13117,8 @@ class ViewPage(Page):
         self._scene_for = build.opening.element_id
         self.canvas_stack.setCurrentIndex(1)
         if self.live is not None:
-            self.live.show_scene(self._scene, keep_camera=same_element)
+            self.live.show_scene(self._scene, keep_camera=same_element,
+                                 opening=build.opening)
 
         scene = self._scene
         size = scene.size
@@ -13152,7 +13214,7 @@ class ViewPage(Page):
         except Exception as exc:  # noqa: BLE001
             self.report(exc, "ייצוא ה-IFC נכשל")
             return
-        self.status(f"נשמר {target}")
+        self.status(f"נשמר ⁦{target}⁩")
 
     def export_scene(self) -> None:
         from ..viz3d import RenderOptions, render_viewer, render_views, write_gltf

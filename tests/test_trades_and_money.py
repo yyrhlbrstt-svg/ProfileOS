@@ -423,3 +423,78 @@ class TestQAFindings:
         visit = dialog.appointment()
         assert (visit.customer_name, visit.address, visit.phone) == ("דוד", "שילה", "052-222-2222")
         assert visit.kind.value == "plumbing"
+
+
+def test_a_withholding_larger_than_the_payment_is_refused(shop, monkeypatch):
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox,
+                                   QDoubleSpinBox, QLabel)
+
+    from profileos.projects import default_store
+    from profileos.ui.money_dialogs import JobAccountDialog
+
+    QApplication.instance() or QApplication([])
+    store = default_store()
+    job = store.create("וילה")
+    job.quote_total = 10_000
+    store.save(job)
+    account = JobAccountDialog(job.job_id, store)
+    said: list[str] = []
+
+    def fill(self, got, kept, presses):
+        spins = self.findChildren(QDoubleSpinBox)
+        spins[0].setValue(got)
+        spins[1].setValue(kept)
+        ok = self.findChildren(QDialogButtonBox)[0]
+        for _ in range(presses):
+            ok.accepted.emit()
+        said.append(" ".join(l.text() for l in self.findChildren(QLabel)
+                             if l.objectName() == "FieldError"))
+        return self.result()
+
+    monkeypatch.setattr(QDialog, "exec", lambda self: fill(self, 1_000, 50_000, 2))
+    account.add_payment()
+    assert store.load(job.job_id).payments == []
+    assert "גדול מהסכום שהתקבל" in said[-1]
+    # More than the balance: said once, recorded when pressed again.
+    monkeypatch.setattr(QDialog, "exec", lambda self: fill(self, 20_000, 0, 1))
+    account.add_payment()
+    assert store.load(job.job_id).payments == [] and "מהיתרה הפתוחה" in said[-1]
+    monkeypatch.setattr(QDialog, "exec", lambda self: fill(self, 20_000, 0, 2))
+    account.add_payment()
+    assert store.load(job.job_id).payments[0].amount == 20_000
+
+
+def test_a_service_call_checks_its_phone_and_job_and_reads_the_handover(shop):
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from profileos.projects import JobStatus, default_store
+    from profileos.ui.dialogs import NewServiceCallDialog
+
+    QApplication.instance() or QApplication([])
+    dialog = NewServiceCallDialog()
+    dialog.customer.setText("משה")
+    dialog.phone.setText("abc")
+    dialog.job_id.setText("J-9999-0000")
+    dialog.accept()
+    assert dialog.result() == 0
+    assert "טלפון" in dialog.problem.text() and "לא נמצא פרויקט" in dialog.problem.text()
+    # Not known is not today: no warranty counted from the day of the call.
+    assert dialog.values()["delivered"] is None
+
+    store = default_store()
+    job = store.create("בית כהן")
+    job.customer_name = "כהן"
+    job.status = JobStatus.WON
+    job.advance(JobStatus.IN_PRODUCTION, "")
+    job.advance(JobStatus.INSTALLED, "")
+    store.save(job)
+    fresh = NewServiceCallDialog()
+    fresh.job_id.setText(job.job_id.lower())
+    fresh._from_job()
+    assert fresh.customer.text() == "כהן"
+    assert fresh.values()["delivered"] is not None
+    fresh.phone.setText("0521234567")
+    fresh.accept()
+    assert fresh.result() == 1 and fresh.values()["job_id"] == job.job_id

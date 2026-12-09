@@ -47,6 +47,9 @@ class ElevationStyle:
     show_glass_marks: bool = True
     show_glass_sizes: bool = True
     show_dimensions: bool = True
+    #: The element mark under the drawing. Off when a sheet's view label
+    #: already names it — one name, not two stacked on the dimensions.
+    show_mark: bool = True
     #: Distance from the element to the first dimension line [mm].
     first_dim_offset: float = 90.0
     #: Spacing between successive dimension lines [mm].
@@ -282,6 +285,8 @@ def elevation(
 
     # The element mark, under the drawing, with the quantity.
     quantity = f" ×{opening.quantity}" if opening.quantity > 1 else ""
+    if not style.show_mark:
+        return drawing
     drawing.add(
         Text(
             layer="TEXT",

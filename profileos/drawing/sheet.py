@@ -146,11 +146,13 @@ class Viewport:
         return f"1:{self.scale}" if self.scale != 1 else "1:1"
 
     def fits(self) -> bool:
-        """Whether the drawing at its stated scale is inside its frame."""
+        """Whether the drawing at its stated scale — dimensions and all — is
+        inside its frame, with room under it for its label."""
         _, _, width, height = self.frame
+        left, bottom, right, top = self.drawing.bounds()
         return (
-            self.drawing.width / self.scale <= width
-            and self.drawing.height / self.scale <= height
+            (right - left) / self.scale <= width
+            and (top - bottom) / self.scale + 10.0 <= height
         )
 
     def place(self) -> Drawing:
@@ -233,10 +235,13 @@ class Sheet:
                 sheet.add(rectangle(*viewport.frame, "HIDDEN"))
             if viewport.label:
                 fx, fy, fwidth, _ = viewport.frame
+                # Right under the view, inside its frame: a label at the
+                # frame's foot is read as belonging to whatever is there.
+                under = max(fy + 2.0, placed.bounds()[1] - 6.0) if placed.entities else fy - 6.0
                 sheet.add(
                     Text(
                         layer="TEXT",
-                        position=(fx + fwidth / 2.0, fy - 6.0),
+                        position=(fx + fwidth / 2.0, under),
                         value=f"{viewport.label}   {viewport.scale_text}",
                         height=3.5,
                         anchor=Anchor.CENTRE,

@@ -474,7 +474,7 @@ class JobAccountDialog(QDialog):
         except Exception as exc:  # noqa: BLE001
             self.headline.setText(f"הפרויקט לא נקרא: {exc}")
             return
-        self.setWindowTitle(f"חשבון הפרויקט — {job.job_id} · {job.name}")
+        self.setWindowTitle(f"חשבון הפרויקט — ⁦{job.job_id}⁩ · {job.name}")
         account = job_account(job, self._cheques())
         self.headline.setText(account.describe())
         parts = [
@@ -764,7 +764,38 @@ class JobAccountDialog(QDialog):
         )
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText("רשום")
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("ביטול")
-        buttons.accepted.connect(dialog.accept)
+        problem = QLabel("")
+        problem.setObjectName("FieldError")
+        problem.setWordWrap(True)
+        layout.addWidget(problem)
+        try:
+            from ..projects.account import job_account
+
+            open_balance: float | None = job_account(self.job()).balance
+        except Exception:  # noqa: BLE001 - checked without the balance, then
+            open_balance = None
+        said: list[str] = []
+
+        def check() -> None:
+            got, kept = amount.value(), withheld.value()
+            # Tax is withheld from a payment, never more than what was paid.
+            if kept >= got:
+                problem.setText(f"ניכוי במקור של ⁦{kept:,.2f} ₪⁩ גדול מהסכום שהתקבל "
+                                f"(⁦{got:,.2f} ₪⁩). בדקו את שני המספרים.")
+                return
+            warning = ""
+            if kept > 0.3 * (got + kept):
+                warning = (f"ניכוי של ⁦{kept / (got + kept):.0%}⁩ גבוה מהרגיל. ")
+            if open_balance is not None and got + kept > open_balance + 1.0:
+                warning += (f"התשלום (⁦{got + kept:,.0f} ₪⁩ עם הניכוי) גדול מהיתרה הפתוחה "
+                            f"(⁦{max(open_balance, 0.0):,.0f} ₪⁩). ")
+            if warning and warning != (said[-1] if said else ""):
+                said.append(warning)
+                problem.setText(warning + "אם זה נכון, לחצו ״רשום״ שוב.")
+                return
+            dialog.accept()
+
+        buttons.accepted.connect(check)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         if dialog.exec() != QDialog.DialogCode.Accepted:
