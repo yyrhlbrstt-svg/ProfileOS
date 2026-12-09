@@ -309,6 +309,22 @@ class HomePage(Page):
 
     #: The production chain, in the order work moves: (page title, Hebrew
     #: name, how to tell from the session that the step has been done).
+    def _show_questionnaire_button(self) -> None:
+        try:
+            from ..shop_profile import is_finished
+            from ..showroom import is_showroom
+
+            wanted = not is_showroom() and not is_finished()
+        except Exception:  # noqa: BLE001 - offered when unknown
+            wanted = True
+        self.questionnaire.setVisible(wanted)
+
+    def open_questionnaire(self) -> None:
+        from .shop_profile_dialog import ask
+
+        ask(self)
+        self.refresh()
+
     STEPS: tuple[tuple[str, str, str], ...] = (
         ("Profile", "פרופיל", "section_properties"),
         ("Element", "פתחים", "builds"),
@@ -334,6 +350,14 @@ class HomePage(Page):
         brief.setToolTip("הכסף, השטח ומה דחוף — בהודעה אחת לטלפון שלך")
         brief.clicked.connect(self.send_morning_brief)
         self.header.add_action(brief)
+
+        # Until the shop has told the program who it is, the questionnaire
+        # is one click away — and then it steps aside (System keeps it).
+        self.questionnaire = QPushButton("שאלון היכרות — 8 שלבים")
+        self.questionnaire.setObjectName("Primary")
+        self.questionnaire.setToolTip("כמה דקות של שאלות — והתוכנה מוגדרת לפי המפעל שלכם")
+        self.questionnaire.clicked.connect(self.open_questionnaire)
+        self.header.add_action(self.questionnaire)
 
         # The greeting is the page's title (in the header): one title, and the
         # day's work starts higher on a laptop screen.
@@ -1353,6 +1377,7 @@ class HomePage(Page):
             pass
         self.hello_date.setText(when.replace("  ·  ", " — "))
         self.header.set_subtitle("")
+        self._show_questionnaire_button()
         job = self.session.job
 
         # Step states: everything the session holds is "done"; the first gap
@@ -10187,6 +10212,12 @@ class SystemPage(Page):
         )
         self.program_check.setEnabled(state.managed)
 
+    def open_questionnaire(self) -> None:
+        from .shop_profile_dialog import ask
+
+        ask(self)
+        self.refresh()
+
     def check_program_update(self) -> None:
         from ..core import selfupdate
         from .background import run_in_background
@@ -10247,6 +10278,11 @@ class SystemPage(Page):
         check.setObjectName("Primary")
         check.clicked.connect(self.check_updates)
         self.header.add_action(check)
+        questionnaire = QPushButton("שאלון היכרות")
+        questionnaire.setToolTip("מי המפעל, הסדרות, הספקים, המפעל והגבייה — "
+                                 "והתוכנה מוגדרת לפי התשובות")
+        questionnaire.clicked.connect(self.open_questionnaire)
+        self.header.add_action(questionnaire)
 
         tabs = QTabWidget()
         tabs.addTab(self._readiness_tab(), "מצב ההקמה")
