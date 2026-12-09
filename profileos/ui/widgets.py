@@ -162,7 +162,7 @@ class _CardShadow(QObject):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         if (event.type() == QEvent.Type.Polish and isinstance(watched, QFrame)
-                and watched.objectName() in ("Card", "FloorCard")
+                and watched.objectName() == "Instrument"
                 and watched.graphicsEffect() is None):
             from PySide6.QtWidgets import QAbstractScrollArea, QGraphicsDropShadowEffect
 
@@ -171,9 +171,9 @@ class _CardShadow(QObject):
                     child.inherits("QQuickWidget") or child.inherits("QOpenGLWidget")
                     for child in watched.findChildren(QWidget)):
                 shadow = QGraphicsDropShadowEffect(watched)
-                shadow.setBlurRadius(28)
-                shadow.setOffset(0, 4)
-                shadow.setColor(QColor(0, 0, 0, 22))
+                shadow.setBlurRadius(36)
+                shadow.setOffset(0, 10)
+                shadow.setColor(QColor(16, 24, 32, 60))
                 watched.setGraphicsEffect(shadow)
         return False
 
@@ -194,13 +194,19 @@ class StatRow(QWidget):
 
     def __init__(self, definitions: Sequence[tuple[str, str]], parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        # One sheet with hairline dividers, not a row of separate boxes: the
+        # figures are one reading, and a row of identical cards is noise.
+        self.setObjectName("StatStrip")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(METRICS.space(3))
+        layout.setSpacing(0)
 
         self.tiles: dict[str, StatTile] = {}
-        for key, label in definitions:
+        for position, (key, label) in enumerate(definitions):
             tile = StatTile(label)
+            # The divider is drawn on each tile's far (left) side, except the last.
+            tile.setProperty("last", position == len(definitions) - 1)
             self.tiles[key] = tile
             layout.addWidget(tile)
 
@@ -343,7 +349,12 @@ class DataTable(QTableWidget):
         """
         rows = list(rows)
         self.setRowCount(len(rows))
-        mono = QFont(MONO_FONTS[0])
+        # IBM Plex's own figures are tabular: a column of sums lines up on
+        # the digit without a typewriter face in the middle of a Hebrew table.
+        from .theme import UI_FONTS
+
+        mono = QFont(UI_FONTS[0])
+        mono.setWeight(QFont.Weight.Medium)
 
         for row_index, row in enumerate(rows):
             for column_index, value in enumerate(row):

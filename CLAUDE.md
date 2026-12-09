@@ -23,9 +23,12 @@ rule below exists because breaking it costs that shop money or trust.
    happened and what to do next. Numbers, dimensions, codes and money inside
    Hebrew text are wrapped in LRI/PDI (`⁦…⁩`) so the bidi algorithm cannot
    reorder them. Shekel after the figure: `⁦18,000 ₪⁩`.
-4. **Design** follows `profileos/ui/theme.py` (Apple-style light palette by
-   default, dark available). Use palette tokens and object names; never
-   hard-code colours in a page.
+4. **Design** follows `profileos/ui/theme.py` — the "Anodised" layer at its end
+   (mill-aluminium canvas, white sheets, glass-edge teal, IBM Plex Sans Hebrew,
+   one dark instrument panel). Use palette tokens and object names; never
+   hard-code colours in a page. Before restyling, read
+   `.claude/skills/frontend-design/SKILL.md` (what reads as generated design)
+   and `.claude/skills/ui-ux-pro-max/` (UX rules and data).
 5. **Prove it.** Nothing is "done" without a test or a screenshot that shows it.
 
 ## Commands

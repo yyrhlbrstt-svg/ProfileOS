@@ -349,10 +349,10 @@ class HomePage(Page):
         # I owe a phone call today". Every figure here is read from the job
         # files, the task book and the service register — nothing seeded.
         self.business = StatRow([
-            ("quoted", "הצעות פתוחות"), ("backlog", "הוזמן ובייצור"),
+            ("backlog", "הוזמן ובייצור"), ("quoted", "הצעות פתוחות"),
             ("tasks", "משימות להיום"), ("service", "קריאות שירות"),
         ])
-        self.body.addWidget(self.business)
+        self.body.addWidget(self._instrument())
 
         # -- what needs a look, found without being asked ---------------- #
         # Read across every book the shop keeps: quotations nobody chased,
@@ -503,9 +503,36 @@ class HomePage(Page):
         # The order an owner reads in the morning: what is owed and on the
         # floor (above), today's calls, what needs a look, who goes where,
         # then the jobs, the working line and the shortcuts.
+        # A bento, not a column of equal boxes: the wide side carries what is
+        # read (what needs a look, who goes where, the jobs), the narrow side
+        # what is done at a glance (today's calls, what was learned, the line).
         self.body.removeWidget(self.insights_card)
-        for part in (today, self.insights_card, field_card, recent, pipeline, actions):
-            self.body.addWidget(part)
+        self.body.removeWidget(self.learning_card)
+        bento = QWidget()
+        bento.setObjectName("Bento")
+        grid = QGridLayout(bento)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(METRICS.space(4))
+        grid.setVerticalSpacing(METRICS.space(4))
+        side = QWidget()
+        side_column = QVBoxLayout(side)
+        side_column.setContentsMargins(0, 0, 0, 0)
+        side_column.setSpacing(METRICS.space(4))
+        for part in (today, self.learning_card, pipeline, actions):
+            side_column.addWidget(part)
+        side_column.addStretch(1)
+        wide = QWidget()
+        wide_column = QVBoxLayout(wide)
+        wide_column.setContentsMargins(0, 0, 0, 0)
+        wide_column.setSpacing(METRICS.space(4))
+        for part in (self.insights_card, field_card, recent):
+            wide_column.addWidget(part)
+        wide_column.addStretch(1)
+        grid.addWidget(wide, 0, 0)
+        grid.addWidget(side, 0, 1)
+        grid.setColumnStretch(0, 3)
+        grid.setColumnStretch(1, 2)
+        self.body.addWidget(bento)
 
         # What this installation can actually do. One line and a bar by
         # default; the list itself opens on request. Kept on the page because
@@ -621,15 +648,20 @@ class HomePage(Page):
             return
         while self.learning_grid.count():
             item = self.learning_grid.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
+            gone = item.widget()
+            if gone is not None:
+                # Hidden at once: a cell only marked for deletion still paints
+                # until the event loop gets to it, under the new one.
+                gone.hide()
+                gone.setParent(None)
+                gone.deleteLater()
         for index, lesson in enumerate(found):
             cell = QWidget()
             cell.setObjectName("LessonCell")
             box = QVBoxLayout(cell)
             box.setContentsMargins(0, 0, 0, 0)
             box.setSpacing(2)
-            title = QLabel(("✦ " if lesson.learned else "◌ ") + lesson.title)
+            title = QLabel(lesson.title)
             title.setObjectName("LessonTitle")
             title.setProperty("learned", lesson.learned)
             detail = QLabel(lesson.detail)
@@ -637,7 +669,7 @@ class HomePage(Page):
             detail.setWordWrap(True)
             box.addWidget(title)
             box.addWidget(detail)
-            self.learning_grid.addWidget(cell, index // 2, index % 2)
+            self.learning_grid.addWidget(cell, index, 0)
         self.learning_card.setVisible(True)
 
     def scan_insights(self) -> None:
@@ -657,8 +689,11 @@ class HomePage(Page):
     def show_insights(self) -> None:
         while self.insights_box.count():
             item = self.insights_box.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
+            gone = item.widget()
+            if gone is not None:
+                gone.hide()
+                gone.setParent(None)
+                gone.deleteLater()
 
         if not self._insights:
             calm = QLabel("✓  הכול בסדר — אין כרגע שום דבר שמחכה לך")
@@ -1059,8 +1094,9 @@ class HomePage(Page):
                     f"⁦{quoted_value:,.0f} ₪⁩ אצל לקוחות" if quoted_value else "אין הצעות פתוחות",
                 ),
                 "backlog": (
-                    f"⁦{len(backlog)}⁩",
-                    f"⁦{backlog_value:,.0f} ₪⁩ לביצוע, לפני מע״מ" if backlog_value else "אין עבודות בתור",
+                    f"⁦{backlog_value:,.0f} ₪⁩" if backlog_value else f"⁦{len(backlog)}⁩",
+                    (f"⁦{len(backlog)}⁩ עבודות לביצוע, לפני מע״מ" if backlog_value
+                     else "אין עבודות בתור"),
                 ),
             })
 
@@ -1074,9 +1110,8 @@ class HomePage(Page):
                 f"⁦{overdue}⁩ באיחור" if overdue else "אין איחורים",
             )
             if overdue:
-                self.business.tiles["tasks"].value.setStyleSheet(
-                    f"color: {self.colours.danger};"
-                )
+                # On the dark instrument: a red that reads on anodised metal.
+                self.business.tiles["tasks"].value.setStyleSheet("color: #FF8F86;")
             else:
                 self.business.tiles["tasks"].value.setStyleSheet("")
         except Exception:  # noqa: BLE001
@@ -1120,6 +1155,98 @@ class HomePage(Page):
         if hasattr(window, "open_palette"):
             window.open_palette()
 
+    def _instrument(self) -> QWidget:
+        """The one bold panel: the day, the money on order and the window
+        being worked on, drawn from its own model. Anodised metal, dark in
+        both themes — the rest of the page stays quiet around it."""
+        panel = QFrame()
+        panel.setObjectName("Instrument")
+        outer = QHBoxLayout(panel)
+        outer.setContentsMargins(METRICS.space(8), METRICS.space(7), METRICS.space(8), METRICS.space(6))
+        outer.setSpacing(METRICS.space(8))
+
+        words = QVBoxLayout()
+        words.setSpacing(METRICS.space(1))
+        self.hello = QLabel("")
+        self.hello.setObjectName("InstrumentHello")
+        self.hello_date = QLabel("")
+        self.hello_date.setObjectName("InstrumentDate")
+        self.hello_job = QLabel("")
+        self.hello_job.setObjectName("InstrumentJob")
+        self.hello_job.setWordWrap(True)
+        for label in (self.hello, self.hello_date):
+            words.addWidget(label)
+        words.addSpacing(METRICS.space(5))
+        lead = self.business.tiles["backlog"]
+        lead.setProperty("lead", True)
+        self.business.layout().setStretchFactor(lead, 2)
+        self.business.layout().setSpacing(METRICS.space(6))
+        words.addWidget(self.business)
+        rule = QFrame()
+        rule.setObjectName("InstrumentRule")
+        rule.setFixedHeight(1)
+        words.addSpacing(METRICS.space(2))
+        words.addWidget(rule)
+        words.addSpacing(METRICS.space(2))
+        words.addWidget(self.hello_job)
+        words.addStretch(1)
+        outer.addLayout(words, 3)
+
+        from PySide6.QtSvgWidgets import QSvgWidget
+
+        self.hero_render = QSvgWidget()
+        self.hero_render.setObjectName("InstrumentRender")
+        self.hero_render.setFixedSize(380, 290)
+        self.hero_render.setVisible(False)
+        self._hero_key = ""
+        outer.addWidget(self.hero_render, 0, Qt.AlignmentFlag.AlignVCenter)
+        return panel
+
+    def show_hero(self) -> None:
+        """The open job's first window in 3D — the shop's own product, not a
+        stock picture. Nothing open: the panel is figures only."""
+        job = self.session.job
+        builds = list(getattr(self.session, "builds", []) or [])
+        self.hello_job.setText(
+            f"פרויקט פתוח: {job.name} ⁦{job.job_id}⁩"
+            + (f" — ⁦{len(builds)}⁩ פתחים, ⁦{self.session.total_area:.1f}⁩ מ״ר" if builds else "")
+            if job is not None else "אין פרויקט פתוח — בחרו אחד בדף ״פרויקטים״")
+        if not builds:
+            self.hero_render.setVisible(False)
+            self._hero_key = ""
+            return
+        build = max(builds, key=lambda b: b.opening.width * b.opening.height)
+        key = f"{build.opening.element_id}:{build.opening.width}:{build.opening.height}"
+        if key == self._hero_key:
+            self.hero_render.setVisible(True)
+            return
+        try:
+            from ..viz3d import RenderOptions, ViewStyle, build_element_scene, finish_materials
+            from ..viz3d.render import presentation_camera, render_svg
+
+            scene = build_element_scene(build, style=ViewStyle(show_glass=True))
+            svg = render_svg(scene, presentation_camera(scene), RenderOptions(
+                width=760, height=580, margin=0.04, background=None,
+                materials=finish_materials(self._hero_finish(job)), shadow=False))
+        except Exception:  # noqa: BLE001 - the figures stand without a picture
+            self.hero_render.setVisible(False)
+            return
+        self.hero_render.load(svg.encode("utf-8"))
+        self.hero_render.setVisible(True)
+        self._hero_key = key
+
+    @staticmethod
+    def _hero_finish(job: Any) -> str:
+        """The job's own finish when its quotation chose one; silver reads
+        best on the dark panel otherwise."""
+        try:
+            from ..quoting.editor import FINISH_RENDER_COLOUR
+
+            chosen = FINISH_RENDER_COLOUR.get((getattr(job, "quote_spec", {}) or {}).get("finish_id", ""))
+        except Exception:  # noqa: BLE001 - a colour is not worth a broken page
+            chosen = None
+        return chosen if chosen and chosen not in ("anthracite", "black") else "silver"
+
     def refresh(self) -> None:
         from datetime import datetime
 
@@ -1133,7 +1260,10 @@ class HomePage(Page):
             "צהריים טובים" if 12 <= now.hour < 17 else "ערב טוב"
         )
         self.greeting.setText(f"{part}, {self._brand_name}")
-        self.header.title.setText(self.greeting.text())
+        # The greeting lives in the instrument; the header keeps the page's name.
+        self.header.title.setText("היום במפעל")
+        self.hello.setText(self.greeting.text())
+        self.show_hero()
         self.show_business()
         self.scan_insights()
         self.show_learning()
@@ -1154,11 +1284,9 @@ class HomePage(Page):
                 when += f"  ·  {festival.describe()}"
         except Exception:  # noqa: BLE001 - a date is not worth a broken page
             pass
+        self.hello_date.setText(when.replace("  ·  ", " — "))
+        self.header.set_subtitle("")
         job = self.session.job
-        self.header.set_subtitle(
-            f"{when}  ·  פרויקט פתוח: {job.job_id} — {job.name}"
-            if job is not None else when
-        )
 
         # Step states: everything the session holds is "done"; the first gap
         # is the active step, and everything past it just waits its turn.
@@ -1203,11 +1331,12 @@ class HomePage(Page):
         area = self.session.total_area
         # The current-project figures only mean something once there is a
         # project on the bench; a row of dashes is noise on the front page.
-        self.stats.setVisible(bool(self.session.builds or self.session.job))
+        # The open job's numbers are in the instrument's last line now.
+        self.stats.setVisible(False)
         self.stats.update_many({
             "elements": (str(len(self.session.builds)) if self.session.builds else "—",
                          "מתוכננים בפרויקט"),
-            "area": (f"⁦{area:.1f} m²⁩" if area else "—", ""),
+            "area": (f"⁦{area:.1f}⁩ מ״ר" if area else "—", ""),
             "quote": (
                 f"⁦{self.session.quote.net_price:,.0f} ₪⁩"
                 if self.session.quote else "—",
@@ -3511,7 +3640,8 @@ class ElementPage(Page):
         hebrew_kinds = {"mono": "מונוליטית", "dgu": "בידודית", "tgu": "טריפל", "lam": "טריפלקס"}
         for key, unit in STANDARD_BUILDUPS.items():
             kind = next((name for prefix, name in hebrew_kinds.items() if key.startswith(prefix)), "")
-            self.glass.addItem(f"{kind} \u2066{unit.describe()}\u2069 · U \u2066{unit.u_value():.2f}\u2069", key)
+            self.glass.addItem(f"U \u2066{unit.u_value():.2f}\u2069 — {kind} \u2066{unit.describe()}\u2069", key)
+            self.glass.setItemData(self.glass.count() - 1, unit.describe(), Qt.ItemDataRole.ToolTipRole)
         self.glass.setCurrentIndex(min(1, self.glass.count() - 1))
         # The whole build-up and its U value, never cut to "J ·".
         self.glass.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
@@ -5164,7 +5294,7 @@ class QuotePage(Page):
         # ordered, the shop's measured pace and the Israeli week.
         promise_card = Card("מתי אפשר להבטיח")
         self.promise_head = QLabel("יחושב אחרי התמחור")
-        self.promise_head.setObjectName("PromiseHead")
+        self.promise_head.setObjectName("Hint")
         self.promise_head.setWordWrap(True)
         self.promise_detail = QLabel("")
         self.promise_detail.setObjectName("Hint")
@@ -5637,6 +5767,9 @@ class QuotePage(Page):
             self.promise_head.setText("לא ניתן לחשב מועד כרגע")
             self.promise_detail.setText(str(exc))
             return
+        self.promise_head.setObjectName("PromiseHead" if said.known else "Hint")
+        self.promise_head.style().unpolish(self.promise_head)
+        self.promise_head.style().polish(self.promise_head)
         self.promise_head.setText(said.headline())
         self.promise_detail.setText(said.short())
         self.promise_detail.setToolTip("\n".join(f"• {line}" for line in said.lines()))
@@ -5979,6 +6112,7 @@ class ShopFloorPage(Page):
             row.addWidget(caption); row.addWidget(widget)
         row.addWidget(scan)
         scrap = QPushButton("נפסל — לייצור מחדש")
+        scrap.setObjectName("Danger")
         scrap.setToolTip("פריט שנחתך לא נכון, נשרט או נשבר: נרשם עם הסיבה, ופריט חדש חוזר לרצפה")
         scrap.clicked.connect(self.remake_item)
         row.addWidget(scrap)
@@ -9487,7 +9621,6 @@ class CataloguePage(Page):
         self.decided_by.setPlaceholderText("מי מחליט ולפי מה — למשל: מנהל המפעל, קטלוג קליל 2026")
 
         classify = QPushButton("סווג את הסדרה שנבחרה")
-        classify.setObjectName("Primary")
         classify.clicked.connect(self.classify_system)
 
         for label, widget in (("משפחה", self.family_combo), ("מקור", self.decided_by)):
@@ -11502,19 +11635,32 @@ class SurveyPage(Page):
         row.addWidget(self._caption("פתח"))
         row.addWidget(self.survey_opening)
 
+        row.addStretch(1)
+        entry.add_layout(row)
+
+        # The measurements as a grid of label-over-field, large enough to hit
+        # on a site tablet — not ten narrow boxes squeezed into one line.
+        figures = QGridLayout()
+        figures.setHorizontalSpacing(METRICS.space(4))
+        figures.setVerticalSpacing(METRICS.space(3))
         self._boxes: dict[str, QDoubleSpinBox] = {}
-        for key, label in self._COLUMNS:
+        per_row = 5
+        for index, (key, label) in enumerate(self._COLUMNS):
             box = QDoubleSpinBox()
             box.setRange(0.0, 20_000.0)
             box.setDecimals(1)
             box.setSingleStep(1.0)
-            box.setMaximumWidth(METRICS.space(22))
+            box.setMinimumHeight(METRICS.control_height + 10)
             box.setSpecialValueText("—")
             self._boxes[key] = box
-            row.addWidget(self._caption(label))
-            row.addWidget(box)
-        row.addStretch(1)
-        entry.add_layout(row)
+            cell = QVBoxLayout()
+            cell.setSpacing(METRICS.space(1))
+            cell.addWidget(self._caption(label))
+            cell.addWidget(box)
+            figures.addLayout(cell, index // per_row, index % per_row)
+        for column in range(per_row):
+            figures.setColumnStretch(column, 1)
+        entry.add_layout(figures)
 
         second = QHBoxLayout()
         second.setSpacing(METRICS.space(3))
@@ -12759,7 +12905,6 @@ class AccountsPage(Page):
 
     def build(self) -> None:
         audit = QPushButton("ביקורת")
-        audit.setObjectName("Primary")
         audit.clicked.connect(self.run_audit)
         self.header.add_action(audit)
 

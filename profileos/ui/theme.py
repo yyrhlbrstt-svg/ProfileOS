@@ -94,31 +94,31 @@ class Palette:
 # documents (profileos.design.tokens); the working interface takes the calm,
 # neutral language people already know from the tools on their phone.
 DARK = Palette(
-    canvas="#1C1C1E",
-    surface="#2C2C2E",
-    surface_raised="#3A3A3C",
-    surface_sunken="#18181A",
-    border="#38383A",
-    border_strong="#48484A",
-    text="#F5F5F7",
-    text_muted="#AEAEB2",
-    text_faint="#7C7C80",
+    canvas="#12171C",
+    surface="#1A2129",
+    surface_raised="#222B35",
+    surface_sunken="#0F1418",
+    border="#2B3540",
+    border_strong="#384450",
+    text="#E9EEF2",
+    text_muted="#9AA5B1",
+    text_faint="#6F7B87",
     text_inverse="#FFFFFF",
-    accent="#0A84FF",
-    accent_hover="#409CFF",
-    accent_pressed="#0071E3",
-    accent_subtle="#16324F",
-    success="#30D158",
-    warning="#FF9F0A",
-    danger="#FF453A",
-    info="#64D2FF",
+    accent="#4FC3B0",
+    accent_hover="#6AD3C1",
+    accent_pressed="#1E8A7A",
+    accent_subtle="#173A36",
+    success="#4CC17E",
+    warning="#E0A23B",
+    danger="#F0675C",
+    info="#6CB4E4",
     draw_material="#4E7CA6",
     draw_material_edge="#A8CBE8",
-    draw_void="#18181A",
+    draw_void="#0F1418",
     draw_grid="#242426",
     draw_axis="#48484A",
     draw_dimension="#AEAEB2",
-    draw_highlight="#0A84FF",
+    draw_highlight="#4FC3B0",
     draw_glass="#57A8B5",
     draw_frame="#5B84AE",
     draw_sash="#7DA3C9",
@@ -132,32 +132,32 @@ DARK = Palette(
 )
 
 LIGHT = Palette(
-    canvas="#F5F5F7",
+    canvas="#E8EBEE",
     surface="#FFFFFF",
-    surface_raised="#F2F2F7",
+    surface_raised="#F2F4F6",
     surface_sunken="#FFFFFF",
-    border="#E5E5EA",
-    border_strong="#D1D1D6",
-    text="#1D1D1F",
-    text_muted="#6E6E73",
+    border="#D6DBE0",
+    border_strong="#C2C9D0",
+    text="#161A1F",
+    text_muted="#56606A",
     # Apple's own secondary grey: #A1A1A6 measured 2.2:1 on the sidebar.
-    text_faint="#8E8E93",
+    text_faint="#7A8590",
     text_inverse="#FFFFFF",
-    accent="#0071E3",
-    accent_hover="#0077ED",
-    accent_pressed="#006EDB",
-    accent_subtle="#E8F1FD",
-    success="#248A3D",
-    warning="#B25000",
-    danger="#D70015",
-    info="#0071A4",
+    accent="#17786C",
+    accent_hover="#12665C",
+    accent_pressed="#0E554C",
+    accent_subtle="#DDEFEC",
+    success="#2C7A4B",
+    warning="#A35F00",
+    danger="#B8322A",
+    info="#2B6C99",
     draw_material="#A9C4DC",
     draw_material_edge="#2D5A85",
     draw_void="#FFFFFF",
     draw_grid="#EDEDF0",
     draw_axis="#C7C7CC",
     draw_dimension="#6E6E73",
-    draw_highlight="#0071E3",
+    draw_highlight="#17786C",
     draw_glass="#BFE0E6",
     draw_frame="#8FB0CE",
     draw_sash="#AFC8E0",
@@ -173,7 +173,7 @@ LIGHT = Palette(
 
 #: The sidebar's glyphs take the accent, as in macOS: painted, so they are
 #: given the colour directly (re-given on a theme switch).
-SIDEBAR_ICON = "#0071E3"
+SIDEBAR_ICON = "#17786C"
 
 
 @dataclass
@@ -263,7 +263,7 @@ def fit_to_screen(width: int, height: int) -> str:
     return set_density(density_for(width, height))
 
 #: Heebo first — it ships with the software; the fallbacks carry Hebrew too.
-UI_FONTS = ("Heebo", "Segoe UI", "Noto Sans Hebrew", "DejaVu Sans", "sans-serif")
+UI_FONTS = ("IBM Plex Sans Hebrew", "Heebo", "Segoe UI", "Noto Sans Hebrew", "DejaVu Sans", "sans-serif")
 MONO_FONTS = ("JetBrains Mono", "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", "monospace")
 
 
@@ -352,7 +352,7 @@ def stylesheet(palette: Palette, metrics: Metrics = METRICS) -> str:
     accent_fill = p.accent if light else p.accent_pressed
     # Derived shades, so each palette only has to state its base colours.
     # macOS: a light sidebar a shade off the window, glyphs in the accent.
-    sidebar_top = sidebar_bottom = "#EEEEF2" if light else "#1F1F21"
+    sidebar_top = sidebar_bottom = "#E1E5E9" if light else "#151B21"
     sidebar_text = p.text
     sidebar_muted = "#8A8A8F" if light else "#8E8E93"
     sidebar_line = "rgba(0,0,0,0.06)" if light else "rgba(255,255,255,0.07)"
@@ -364,7 +364,7 @@ def stylesheet(palette: Palette, metrics: Metrics = METRICS) -> str:
     fill = "rgba(118,118,128,0.12)" if light else "rgba(118,118,128,0.24)"
     fill_hover = "rgba(118,118,128,0.20)" if light else "rgba(118,118,128,0.32)"
     fill_pressed = "rgba(118,118,128,0.28)" if light else "rgba(118,118,128,0.40)"
-    focus_ring = "rgba(0,113,227,0.55)" if light else "rgba(10,132,255,0.65)"
+    focus_ring = _soft(p.accent, 0.55)
     hairline = "rgba(60,60,67,0.12)" if light else "rgba(84,84,88,0.45)"
     pill = m.control_height // 2 + 2
     row_line = "#F0F0F3" if light else "#333336"
@@ -373,6 +373,13 @@ def stylesheet(palette: Palette, metrics: Metrics = METRICS) -> str:
     segment_on = "#FFFFFF" if light else "#636366"
     segment_hover = "#DEDEE4" if light else "#3A3A3C"
     scroll_handle = "rgba(0,0,0,0.22)" if light else "rgba(255,255,255,0.22)"
+    sheet_line = "#DCE1E6" if light else "#26303A"
+    # The instrument: anodised metal; on the dark window a shade lighter,
+    # with a teal edge, so it still reads as the one panel that matters.
+    instrument_top, instrument_mid, instrument_end = (
+        ("#24303B", "#1B242D", "#141B22") if light else ("#2B3946", "#232F3A", "#1C2630"))
+    instrument_edge = "rgba(255,255,255,0.07)" if light else "rgba(127,224,207,0.20)"
+    field_bg = "#FFFFFF" if light else "#151B21"
     tooltip_bg = "#3A3A3C"
     toast_bg = "#1D1D1F" if light else "#48484A"
     toast_ok = "#1F7A36" if light else "#248A3D"
@@ -963,6 +970,144 @@ QScrollBar::handle {{ border-radius: 3px; background: {"rgba(0,0,0,0.14)" if lig
 #SidebarSection {{ padding: 8px 20px 2px; }}
 QPushButton#NavButton {{ min-height: 30px; }}
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ width: 18px; margin-left: 4px; }}
+
+/* =====================================================================
+   Anodised. The shop's own materials: a mill-finish canvas, white sheets
+   with a hairline edge (no floating shadows on every box), graphite ink,
+   and the green-teal of a glass edge as the one accent. The boldness is
+   spent in one place, the dark instrument panel at the top of the home
+   page; everything else is quiet. Written last, so it is what shows.
+   ===================================================================== */
+QWidget {{ font-family: {font}; }}
+#PageTitle {{ font-size: 32px; font-weight: 600; color: {p.text}; letter-spacing: -0.3px; }}
+#PageSubtitle {{ font-size: {m.font_size + 1}px; color: {p.text_muted}; }}
+
+#Card, #FloorCard {{
+    background: {p.surface}; border: 1px solid {sheet_line}; border-radius: 14px;
+}}
+#CardTitle {{ font-size: {m.font_size + 2}px; font-weight: 600; color: {p.text}; }}
+#Card[stat="true"] {{ border-radius: 12px; }}
+#Card[stat="true"] #CardTitle {{ font-size: {m.font_size}px; font-weight: 500; color: {p.text_muted}; }}
+#StatValue {{ font-size: 30px; font-weight: 500; color: {p.text}; }}
+#Card[hero="true"] {{ background: {p.surface}; border: 1px solid {p.accent}; }}
+#Card[hero="true"][empty="true"] {{ border-color: {sheet_line}; }}
+#Card[hero="true"] #StatValue {{ color: {p.accent}; }}
+#Card[hero="true"] #CardTitle, #Card[hero="true"] #StatLabel {{ color: {p.text_muted}; }}
+
+/* The instrument: anodised metal, the one dark panel. */
+QFrame#Instrument {{
+    border-radius: 22px; border: 1px solid {instrument_edge};
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {instrument_top}, stop:0.55 {instrument_mid}, stop:1 {instrument_end});
+}}
+#Instrument QLabel, #Instrument QWidget#InstrumentBody, #Instrument QSvgWidget,
+#Instrument QWidget {{ background: transparent; }}
+#Instrument #Card[stat="true"], #Instrument #Card {{ background: transparent; border: none; }}
+#Instrument #CardTitle {{ color: #9FB0BE; font-size: {m.font_size}px; font-weight: 500; }}
+#Instrument #StatLabel {{ color: #8FA0AE; }}
+#Instrument #StatValue {{ color: #F1F5F8; font-size: 26px; font-weight: 400; }}
+#Instrument #StatValue[empty="true"] {{ color: #5E6E7C; }}
+#Instrument #Card[lead="true"] #StatValue {{ font-size: 54px; font-weight: 300; letter-spacing: -1px; }}
+#Instrument #Card[lead="true"] #CardTitle {{ color: #7FE0CF; }}
+#InstrumentHello {{ color: #F1F5F8; font-size: 26px; font-weight: 500; }}
+#InstrumentDate {{ color: #8FA0AE; font-size: {m.font_size}px; }}
+#InstrumentJob {{ color: #C9D4DD; font-size: {m.font_size}px; }}
+QFrame#InstrumentRule {{ background: rgba(255,255,255,0.08); border: none; max-height: 1px; }}
+#Instrument QPushButton {{
+    background: rgba(255,255,255,0.08); color: #E8EEF2; border: 1px solid rgba(255,255,255,0.10);
+}}
+#Instrument QPushButton:hover {{ background: rgba(255,255,255,0.14); }}
+#Instrument QPushButton#Primary {{ background: #3FB8A4; color: #0B1D1A; border: none; }}
+#Instrument QPushButton#Primary:hover {{ background: #5CCAB8; }}
+
+/* Figures: one sheet, hairline dividers between them. */
+QWidget#StatStrip {{ background: {p.surface}; border: 1px solid {sheet_line}; border-radius: 14px; }}
+#StatStrip #Card[stat="true"] {{
+    background: transparent; border: none; border-radius: 0; border-left: 1px solid {sheet_line};
+}}
+#StatStrip #Card[stat="true"][last="true"] {{ border-left: none; }}
+#StatStrip #Card[hero="true"] {{ border: none; border-left: 1px solid {sheet_line}; }}
+#StatStrip #Card[hero="true"][last="true"] {{ border-left: none; }}
+#StatStrip #Card[hero="true"] #StatValue {{ color: {p.accent}; }}
+#StatStrip #Card[hero="true"][empty="true"] #StatValue {{ color: {p.text_faint}; }}
+#Instrument QWidget#StatStrip {{ background: transparent; border: none; }}
+#Instrument #StatStrip #Card[stat="true"] {{ border: none; }}
+
+/* Tables are sheets too; the scrollbar's track is the sheet, not a gap. */
+QTableWidget, QTableView {{ border: 1px solid {sheet_line}; }}
+#Card QTableWidget, #Card QTableView {{ border: none; }}
+QAbstractScrollArea > QScrollBar:vertical, QAbstractScrollArea > QScrollBar:horizontal {{
+    background: {p.surface};
+}}
+/* Tabs inside a sheet: text with an accent underline, no filled pill. */
+#Card QTabBar, #Card QTabBar::tab {{ background: transparent; }}
+#Card QTabBar::tab:selected {{
+    background: transparent; color: {p.text}; border: none;
+    border-bottom: 2px solid {p.accent}; border-radius: 0;
+}}
+/* What needs a look: rows divided by a hairline; the dot carries urgency. */
+#InsightRow {{ background: transparent; border-radius: 0; border-bottom: 1px solid {sheet_line}; }}
+QPushButton#Danger {{ color: {p.danger}; border-color: {_soft(p.danger, 0.45)}; }}
+QPushButton#Danger:hover {{ background: {_soft(p.danger, 0.08)}; }}
+#Viewer3DHost {{ border: 1px solid {sheet_line}; border-radius: 14px; }}
+QWidget#Bento, QWidget#Bento > QWidget {{ background: transparent; }}
+#HomeNext {{ color: {p.text_muted}; }}
+
+/* Buttons: a quiet rectangle with a hairline; the accent only where it acts. */
+QPushButton {{
+    background: {p.surface}; border: 1px solid {p.border_strong}; border-radius: 10px;
+    color: {p.text}; font-weight: 500; padding: 0 {m.space(4)}px;
+    min-height: {m.control_height + 2}px;
+}}
+QPushButton:hover {{ background: {p.surface_raised}; border-color: {p.text_faint}; }}
+QPushButton:pressed {{ background: {p.border}; }}
+QPushButton:disabled {{ background: {p.surface_raised}; color: {p.text_faint}; border-color: {p.border}; }}
+QPushButton#Primary {{ background: {accent_fill}; color: #FFFFFF; border: 1px solid {accent_fill}; font-weight: 600; }}
+QPushButton#Primary:hover {{ background: {p.accent_hover}; border-color: {p.accent_hover}; }}
+QPushButton#Primary:pressed {{ background: {p.accent_pressed}; }}
+QPushButton#Primary:disabled {{ background: {p.surface_raised}; color: {p.text_faint}; border-color: {p.border}; }}
+QPushButton#Ghost {{ background: transparent; border: none; color: {p.accent}; }}
+QPushButton#Ghost:hover {{ background: {p.accent_subtle}; }}
+QPushButton#WhatsApp {{ background: {p.surface}; color: {p.text}; border: 1px solid {p.border_strong}; }}
+QPushButton#WhatsApp:hover {{ background: {p.surface_raised}; border-color: {whatsapp}; color: {whatsapp}; }}
+QToolButton#MoreButton {{
+    background: {p.surface}; border: 1px solid {p.border_strong}; border-radius: 10px;
+    padding: 6px 14px; color: {p.text}; font-weight: 500;
+}}
+
+/* Fields: a white well with a hairline, the accent ring when typing. */
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit, QTextEdit, QDateEdit {{
+    background: {field_bg}; border: 1px solid {p.border}; border-radius: 9px;
+}}
+QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover {{
+    background: {field_bg}; border-color: {p.border_strong};
+}}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
+QPlainTextEdit:focus, QTextEdit:focus, QDateEdit:focus {{
+    border: 1px solid {p.accent}; background: {p.surface};
+}}
+
+QTableWidget, QTableView, QTreeWidget, QTreeView, QListWidget {{ border-radius: 10px; }}
+QHeaderView::section {{ color: {p.text_muted}; font-weight: 500; }}
+
+/* Sidebar: flush with the window, the chosen page in the accent's tint. */
+#Sidebar {{ background: {sidebar_top}; border-left: 1px solid {p.border}; }}
+#SidebarLogo {{ color: {p.text}; font-size: {m.font_size_large + 3}px; font-weight: 600; }}
+#SidebarSection {{ color: {p.text_faint}; font-weight: 500; }}
+QPushButton#NavButton, QPushButton#NavButton:hover {{ border: none; }}
+QPushButton#NavButton:hover {{ background: {nav_hover}; }}
+QPushButton#NavButton:checked {{ background: {p.accent_subtle}; border: none; }}
+QPushButton#NavButton:checked QLabel#NavLabel {{ color: {p.accent}; font-weight: 600; }}
+QPushButton#SidebarTheme, QPushButton#SidebarTheme:hover {{ border: none; }}
+
+QTabBar::tab {{ background: transparent; border: none; color: {p.text_muted}; padding: 7px 14px; }}
+QTabBar::tab:selected {{ background: {p.surface}; color: {p.text}; border: 1px solid {p.border}; border-radius: 8px; }}
+QTabBar::tab:hover:!selected {{ color: {p.text}; }}
+
+QPushButton#PipeStep {{ border: 1px solid {p.border}; background: {p.surface}; border-radius: 10px; }}
+QPushButton#PipeStep[done="true"] {{ border-color: {p.accent}; color: {p.accent}; }}
+QPlainTextEdit[readOnly="true"], QTextEdit[readOnly="true"] {{
+    background: {p.surface_raised}; border: none; border-radius: 10px;
+}}
 """
 
 
@@ -988,12 +1133,17 @@ def badge_style(palette: Palette, kind: str = "info") -> str:
 
 
 def load_fonts() -> None:
-    """Register the shipped Heebo with Qt. Safe to call more than once."""
+    """Register the shipped faces with Qt — IBM Plex Sans Hebrew (the
+    interface) and Heebo (the older documents). Safe to call more than once."""
     from PySide6.QtGui import QFontDatabase
 
-    from ..design import FONT_TTF
+    from ..design import FONT_DIR, FONT_TTF
 
-    if FONT_TTF.is_file() and "Heebo" not in QFontDatabase.families():
+    families = set(QFontDatabase.families())
+    if "IBM Plex Sans Hebrew" not in families:
+        for face in sorted(FONT_DIR.glob("IBMPlexSansHebrew-*.ttf")):
+            QFontDatabase.addApplicationFont(str(face))
+    if FONT_TTF.is_file() and "Heebo" not in families:
         QFontDatabase.addApplicationFont(str(FONT_TTF))
 
 

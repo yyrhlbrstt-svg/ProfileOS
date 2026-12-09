@@ -168,7 +168,7 @@ class Sidebar(QWidget):
         # colours it draws them in and re-renders them when the theme changes.
         self._icon_colour = SIDEBAR_ICON
         # The selected item is a filled accent pill, so its glyph is white.
-        self._icon_active = "#FFFFFF"
+        self._icon_active = SIDEBAR_ICON
         self._layout = layout
 
         # A quiet brand mark, pinned below the scrolling navigation. The
@@ -645,7 +645,7 @@ class MainWindow(QMainWindow):
                 application.setStyleSheet(sheet)
                 application.setProperty("profileos_stylesheet", sheet)
         # Sidebar glyphs in the accent, white on the selected page — macOS.
-        self.sidebar.restyle_icons(palette.accent, "#FFFFFF", palette.text)
+        self.sidebar.restyle_icons(palette.text_muted, palette.accent, palette.text)
         # Painted views hold their own colours, so they need telling directly.
         for page in self.pages:
             page.colours = palette
