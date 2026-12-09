@@ -6154,6 +6154,8 @@ class ShopFloorPage(Page):
         items_layout.setContentsMargins(0, METRICS.space(3), 0, 0)
         self.items = DataTable(["מזהה", "סוג", "תיאור", "שלב", "התקדמות"], empty_text="שחררו פקודת עבודה — והפריטים יופיעו כאן לסריקה")
         self.items.stretch(2)
+        # Rows a finger can hit on the floor tablet.
+        self.items.verticalHeader().setDefaultSectionSize(METRICS.space(11))
         items_layout.addWidget(self.items, 1)
         tabs.addTab(items_page, "פריטי ייצור")
         tabs.addTab(self._hours_tab(), "שעות עבודה")

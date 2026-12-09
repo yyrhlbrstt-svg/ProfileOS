@@ -800,7 +800,9 @@ class NestingView(QWidget):
             painter.drawRect(rect)
             if remnant * scale > 52:
                 painter.setFont(QFont(MONO_FONTS[0], 8))
-                painter.setPen(QPen(_colour(colour)))
+                # The figure in the text colour: green on its own green tint
+                # did not read on the dark window.
+                painter.setPen(QPen(_colour(palette.text_muted)))
                 painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, ltr(f"{remnant:.0f}"))
 
         # Yield readout on the right.
@@ -899,27 +901,51 @@ class BarChart(QWidget):
             painter.end()
             return
 
+        from .theme import UI_FONTS
+
         margin = 16.0
         label_band = 22.0
+        legend_band = 24.0
         width = self.width() - margin * 2
-        height = self.height() - margin * 2 - label_band
+        height = self.height() - margin * 2 - label_band - legend_band
         if width <= 0 or height <= 0:
             painter.end()
             return
 
         count = len(self._labels)
-        slot = width / count
+        slot = (width - 44.0) / count  # the left 44px carry the gridline values
         bar_width = min(slot * 0.62, 46.0)
         base = margin + height
 
-        # Four faint gridlines, so a bar can be read against something.
-        painter.setPen(QPen(_colour(palette.border, 90), 1))
-        painter.setFont(QFont("Heebo", 8))
+        base += legend_band
+        # A legend: which bar is which, in words (colour alone is not enough).
+        painter.setFont(QFont(UI_FONTS[0], 9))
+        right = margin + width
+        for colour, alpha, outline, words in (
+                (palette.accent, 255, False, "הוזמן"), (palette.accent, 40, True, "הוצע")):
+            painter.setBrush(QBrush(_colour(colour, alpha)))
+            painter.setPen(QPen(_colour(colour), 1.2) if outline else Qt.PenStyle.NoPen)
+            painter.drawRoundedRect(QRectF(right - 12, margin + 4, 12, 12), 2, 2)
+            painter.setPen(QPen(_colour(palette.text_muted)))
+            box = QRectF(right - 120, margin, 102, 20)
+            painter.drawText(box, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight
+                             | Qt.AlignmentFlag.AlignAbsolute, words)
+            right -= 40 + painter.fontMetrics().horizontalAdvance(words)
+
+        # Four faint gridlines, each with its value, so a bar can be read.
+        painter.setFont(QFont(UI_FONTS[0], 8))
         for step in range(1, 5):
             y = base - height * step / 4.0
-            painter.drawLine(QPointF(margin, y), QPointF(margin + width, y))
+            painter.setPen(QPen(_colour(palette.border, 90), 1))
+            painter.drawLine(QPointF(margin + 44, y), QPointF(margin + width, y))
+            value = peak * step / 4.0
+            text = f"{value / 1000:,.0f}K" if value >= 10_000 else f"{value:,.0f}"
+            painter.setPen(QPen(_colour(palette.text_faint)))
+            painter.drawText(QRectF(margin, y - 8, 40, 16),
+                             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+                             | Qt.AlignmentFlag.AlignAbsolute, text)
 
-        font = QFont("Heebo", 8)
+        font = QFont(UI_FONTS[0], 8)
         painter.setFont(font)
         for index, label in enumerate(self._labels):
             # Right to left: the first month sits at the right-hand edge.
@@ -931,8 +957,8 @@ class BarChart(QWidget):
 
             if quoted > 0:
                 bar_height = height * quoted / peak
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(_colour(palette.accent, 60)))
+                painter.setPen(QPen(_colour(palette.accent), 1.2))
+                painter.setBrush(QBrush(_colour(palette.accent, 40)))
                 painter.drawRoundedRect(
                     QRectF(left, base - bar_height, bar_width, bar_height), 3, 3
                 )

@@ -1103,8 +1103,14 @@ QPushButton#NavButton:checked {{ background: {p.accent_subtle}; border: none; }}
 QPushButton#NavButton:checked QLabel#NavLabel {{ color: {p.accent}; font-weight: 600; }}
 QPushButton#SidebarTheme, QPushButton#SidebarTheme:hover {{ border: none; }}
 
-QTabBar::tab {{ background: transparent; border: none; color: {p.text_muted}; padding: 7px 14px; }}
-QTabBar::tab:selected {{ background: {p.surface}; color: {p.text}; border: 1px solid {p.border}; border-radius: 8px; }}
+/* One tab language everywhere: words, the chosen one underlined in the accent. */
+QTabBar::tab {{ background: transparent; border: none; color: {p.text_muted}; padding: 8px 14px; }}
+QTabBar::tab:selected {{
+    background: transparent; color: {p.text}; font-weight: 600;
+    border: none; border-bottom: 2px solid {p.accent}; border-radius: 0;
+}}
+QTabBar {{ border-bottom: 1px solid {sheet_line}; }}
+#FloorCard QTabBar::tab {{ padding: 12px 20px; }}
 QTabBar::tab:hover:!selected {{ color: {p.text}; }}
 
 QPushButton#PipeStep {{ border: 1px solid {p.border}; background: {p.surface}; border-radius: 10px; }}
