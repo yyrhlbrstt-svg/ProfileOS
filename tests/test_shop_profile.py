@@ -35,8 +35,9 @@ def fresh(tmp_path, monkeypatch):
 ANSWERS = {
     "name": "אלומיניום הגליל", "phone": "04-6000000", "owner_phone": "050-1234567",
     "profile_suppliers": ["קליל", "אלובין"], "series": "קליל 7300 הזזה\nקליל 4300 ציר",
-    "price_list_form": "קובץ Excel", "bar_length": 6500.0,
-    "workers": 4.0, "hours_per_worker": 43.0, "material_days": 8.0, "kerf": 4.0,
+    "price_list_form": "קובץ Excel", "bar_lengths": "6500",
+    "workers": 4.0, "production_hours": 150.0, "days_stock": 5.0, "days_painted": 12.0,
+    "kerf": 4.0,
     "min_remnant": 400.0,
     "pay_signing": 30.0, "pay_before_install": 50.0, "pay_handover": 20.0,
     "invoicing": "Morning (חשבונית ירוקה)", "payment_note": "בנק לאומי 10, סניף 800",
@@ -51,15 +52,16 @@ def test_the_answers_set_what_they_say_and_nothing_else(fresh):
     from profileos.shop_profile import apply_to_settings
 
     settings = get_settings()
-    before_lengths = list(settings.nesting.stock_lengths_mm)
     done = apply_to_settings(ANSWERS, settings)
     assert settings.company["name"] == "אלומיניום הגליל"
-    assert settings.workshop_hours_per_week == pytest.approx(172.0)
-    assert settings.material_lead_working_days == 8
+    # Productive hours as said — never workers × attendance.
+    assert settings.workshop_hours_per_week == pytest.approx(150.0)
+    # The slowest material the shop named sets the promise.
+    assert settings.material_lead_working_days == 12
     assert settings.nesting.kerf_mm == 4.0
     assert settings.nesting.min_reusable_remnant_mm == 400.0
-    assert settings.nesting.stock_lengths_mm[0] == 6500.0
-    assert set(before_lengths) <= set(settings.nesting.stock_lengths_mm)
+    # Only the bar the shop orders: no plan on a 6000 bar nobody buys.
+    assert settings.nesting.stock_lengths_mm == [6500.0]
     assert settings.payment_plan == {"signing": 30.0, "before_install": 50.0, "handover": 20.0}
     assert settings.estimate_rates["shutter_m2"] == 650.0
     assert settings.payment_note.startswith("בנק לאומי")
@@ -78,7 +80,7 @@ def test_stages_that_do_not_add_up_are_said_and_not_saved(fresh):
     settings.payment_plan = {}
     apply_to_settings(answers, settings)
     assert settings.payment_plan == {}
-    assert "⁦60%⁩" in stage_problem(answers)
+    assert "⁦60%⁩" in stage_problem(answers) and "כסף וגבייה" in stage_problem(answers)
     assert any("⁦60%⁩" in step for step in next_steps(answers, loaded_suppliers=[],
                                                           invoicing_linked=False))
 
@@ -86,14 +88,17 @@ def test_stages_that_do_not_add_up_are_said_and_not_saved(fresh):
 def test_next_steps_are_this_shops_own(fresh):
     from profileos.shop_profile import next_steps
 
-    steps = next_steps(ANSWERS, loaded_suppliers=["קליל בע״מ"], invoicing_linked=False)
+    # A list loaded under its English name still counts as Klil's.
+    steps = next_steps(ANSWERS, loaded_suppliers=["klil Klil Industries"],
+                       invoicing_linked=False)
     text = "\n".join(steps)
-    assert "מחירון אלובין" in text and "מחירון קליל" not in text     # Klil's list is loaded
+    assert "מחירון אלובין" in text and "קליל:" not in text and "מחירון קליל" not in text
     assert "Excel" in text
     assert "קליל 7300 הזזה" in text
     assert "Morning" in text
     assert "גישה מהטלפון" in text
-    assert "גבייה וצ׳קים →" in text and "פחת ושאריות →" in text
+    assert "גבייה וצ׳קים: מסך ״גבייה״" in text and "פחת ושאריות:" in text
+    assert "→" not in text
     linked = "\n".join(next_steps(ANSWERS, loaded_suppliers=[], invoicing_linked=True))
     assert "חברו את Morning" not in linked
 
@@ -120,8 +125,8 @@ def test_the_summary_names_every_answer_and_the_unanswered(fresh):
     text = summary({"name": "אלומיניום הגליל", "workers": 4.0},
                    applied=["פרטי העסק"], steps=["לעשות משהו"])
     assert text.startswith("שאלון היכרות — אלומיניום הגליל")
-    assert "  • כמה עובדים במפעל (בלי צוותי התקנה): ⁦4⁩ עובדים" in text
-    assert "לא נענה:" in text
+    assert "  • כמה אנשים עובדים במפעל: ⁦4⁩ אנשים" in text
+    assert "לא נענו:" in text
     assert "  1. לעשות משהו" in text
     path = write_summary(text, fresh, "אלומיניום/הגליל")
     assert path.read_text(encoding="utf-8") == text
@@ -136,8 +141,7 @@ def test_the_dialog_walks_through_saves_and_sets_up_the_shop(fresh, qapp, monkey
     monkeypatch.setattr(widgets, "documents_dir", lambda: fresh)
     dialog = shop_profile_dialog.ShopProfileDialog()
     dialog.inputs["name"].setText("אלומיניום הגליל")
-    dialog.inputs["workers"].setValue(3)
-    dialog.inputs["hours_per_worker"].setValue(45)
+    dialog.inputs["production_hours"].setValue(135)
     supplier_boxes = dialog.inputs["profile_suppliers"].checks
     next(box for box in supplier_boxes if box.text() == "קליל").setChecked(True)
     dialog.next_step()
@@ -153,6 +157,29 @@ def test_the_dialog_walks_through_saves_and_sets_up_the_shop(fresh, qapp, monkey
     assert "מחירון קליל" in dialog.summary_text.toPlainText()
     # Back from the summary to the last step, and the buttons say so.
     dialog.previous_step()
-    assert dialog.later_button.text() == "להמשיך אחר כך"
+    assert dialog.later_button.text() == "שמור והמשך אחר כך"
     reopened = shop_profile_dialog.ShopProfileDialog()
     assert reopened.inputs["name"].text() == "אלומיניום הגליל"
+
+
+def test_answers_that_cannot_be_right_are_said_and_not_used(fresh):
+    from profileos.core.config import get_settings
+    from profileos.shop_profile import apply_to_settings, bar_lengths, problems
+
+    settings = get_settings()
+    kerf_before = settings.nesting.kerf_mm
+    answers = {"kerf": 0.5, "bar_lengths": "6, 6500, 12"}
+    apply_to_settings(answers, settings)
+    assert settings.nesting.kerf_mm == kerf_before
+    assert any("⁦0.5⁩ מ״מ" in p for p in problems(answers))
+    # Metres read as metres, millimetres as millimetres, nonsense dropped.
+    assert bar_lengths(answers) == [6000.0, 6500.0]
+    assert any("אורך מוט" in p for p in problems({"bar_lengths": "ארוך"}))
+
+
+def test_the_summary_says_what_is_kept_for_reference_only(fresh):
+    from profileos.shop_profile import summary
+
+    text = summary({"margin": 25.0, "labour_hour": 120.0}, steps=[])
+    assert "⁦25%⁩" in text and "⁦120 ₪⁩" in text
+    assert "נשמר לעיון" in text and "רווח, באחוזים ממחיר המכירה" in text

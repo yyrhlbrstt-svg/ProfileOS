@@ -31,7 +31,19 @@ from PySide6.QtWidgets import (
 )
 
 from .. import shop_profile as sp
+from ..core.logging_setup import get_logger
 from .theme import METRICS
+
+_log = get_logger("ui.shop_profile")
+
+
+def _said(exc: BaseException, otherwise: str = "") -> str:
+    """A storage failure's own Hebrew sentence; anything else in calm words."""
+    from ..core.storage import StorageError
+
+    if isinstance(exc, StorageError):
+        return str(exc)
+    return otherwise
 
 
 class ShopProfileDialog(QDialog):
@@ -51,8 +63,9 @@ class ShopProfileDialog(QDialog):
         except Exception as exc:  # noqa: BLE001 - shown, and saving refused
             self.answers = {}
             self.can_save = False
-            self.problem_text = (f"התשובות הקודמות לא נקראו ({exc}). אפשר לעבור על השאלון, "
-                                 "אבל הוא לא יישמר עד שהקובץ יתוקן מגיבוי.")
+            self.problem_text = ("התשובות הקודמות לא נקראו. " + _said(exc)
+                                 + " אפשר לעבור על השאלון, אבל התשובות לא יישמרו עד שהקובץ "
+                                 "ישוחזר מגיבוי (מסך ״מערכת״ ← גיבוי ושחזור).")
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(*(METRICS.space(6),) * 4)
@@ -87,8 +100,9 @@ class ShopProfileDialog(QDialog):
         self.next_button.clicked.connect(self.next_step)
         self.back_button = QPushButton("הקודם")
         self.back_button.clicked.connect(self.previous_step)
-        self.later_button = QPushButton("להמשיך אחר כך")
-        self.later_button.setToolTip("התשובות נשמרות — השאלון ייפתח מאותו מקום")
+        self.later_button = QPushButton("שמור והמשך אחר כך")
+        self.later_button.setToolTip("התשובות יישמרו, והשאלון ייפתח מאותו מקום."
+                                     if self.can_save else "")
         self.later_button.clicked.connect(self.save_and_close)
         buttons.addWidget(self.next_button)
         buttons.addWidget(self.back_button)
@@ -138,7 +152,7 @@ class ShopProfileDialog(QDialog):
             field.setPlaceholderText(question.hint)
         elif question.kind == sp.CHOICE:
             field = QComboBox()
-            field.addItem("— לבחור —", "")
+            field.addItem("— בחרו —", "")
             for option in question.options:
                 field.addItem(option, option)
             index = field.findData(value) if value else 0
@@ -191,12 +205,12 @@ class ShopProfileDialog(QDialog):
         self.summary_text.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         layout.addWidget(self.summary_text, 1)
         row = QHBoxLayout()
-        self.send_button = QPushButton("שליחה בוואטסאפ")
+        self.send_button = QPushButton("שלח בוואטסאפ")
         self.send_button.setObjectName("WhatsApp")
         self.send_button.clicked.connect(self.send)
-        copy = QPushButton("העתקה")
+        copy = QPushButton("העתק")
         copy.clicked.connect(self.copy)
-        self.open_button = QPushButton("פתיחת הקובץ")
+        self.open_button = QPushButton("פתח את הקובץ")
         self.open_button.clicked.connect(self.open_file)
         row.addWidget(self.send_button)
         row.addWidget(copy)
@@ -231,18 +245,19 @@ class ShopProfileDialog(QDialog):
             self.step_label.setText(f"שלב ⁦{index + 1}⁩ מתוך ⁦{sections}⁩")
             self.title.setText(section.title)
             self.why.setText(section.why)
-            self.next_button.setText("סיום" if index == sections - 1 else "הבא")
+            self.next_button.setText("סיום ועדכון ההגדרות" if index == sections - 1 else "הבא")
             self.next_button.setVisible(True)
-            self.later_button.setText("להמשיך אחר כך")
+            self.later_button.setText("שמור והמשך אחר כך" if self.can_save else "סגור")
             self.later_button.setVisible(True)
         else:
             done, total = sp.progress(self.answers)
             self.step_label.setText(f"נענו ⁦{done}⁩ מתוך ⁦{total}⁩ שאלות")
             self.title.setText("תודה — זה מה שלמדנו")
-            self.why.setText("התשובות, מה הוגדר מהן בתוכנה, והצעדים הבאים במיוחד בשבילכם. "
-                             "הסיכום נשמר גם כקובץ במסמכים.")
+            self.why.setText("התשובות, מה הוגדר מהן בתוכנה, והצעדים הבאים שמתאימים לכם."
+                             + (" הסיכום נשמר גם כקובץ בתיקיית המסמכים."
+                                if self.summary_path is not None else ""))
             self.next_button.setVisible(False)
-            self.later_button.setText("סגירה")
+            self.later_button.setText("סגור")
             self.later_button.setVisible(True)
         self.back_button.setEnabled(index > 0)
 
@@ -253,7 +268,7 @@ class ShopProfileDialog(QDialog):
         try:
             sp.save_answers(self.answers, finished=finished)
         except Exception as exc:  # noqa: BLE001 - said in the window
-            self.problem.setText(f"התשובות לא נשמרו: {exc}")
+            self.problem.setText("התשובות לא נשמרו. " + _said(exc, "בדקו שיש מקום בדיסק ונסו שוב."))
             return False
         return True
 
@@ -294,7 +309,9 @@ class ShopProfileDialog(QDialog):
                         set_active_brand("custom")
             except Exception as exc:  # noqa: BLE001 - the answers are kept; said
                 applied = []
-                notes.append(f"ההגדרות לא עודכנו: {exc}")
+                _log.exception("Questionnaire settings not applied")
+                notes.append("ההגדרות לא עודכנו. התשובות שמורות, ואפשר לסיים את השאלון שוב. "
+                             + _said(exc, ""))
         else:
             notes.append(self.problem.text() or "השאלון לא נשמר.")
         text = sp.summary(self.answers, applied=applied)
@@ -305,7 +322,9 @@ class ShopProfileDialog(QDialog):
                                                  str(self.answers.get("name", "")))
         except Exception as exc:  # noqa: BLE001 - shown on screen either way
             self.summary_path = None
-            notes.append(f"קובץ הסיכום לא נשמר: {exc}")
+            _log.exception("Questionnaire summary file not written")
+            notes.append("קובץ הסיכום לא נשמר. אפשר להעתיק אותו או לשלוח בוואטסאפ מכאן. "
+                         + _said(exc, ""))
         self.summary_text.setPlainText(text)
         self.open_button.setEnabled(self.summary_path is not None)
         self.problem.setText(" ".join(notes))
