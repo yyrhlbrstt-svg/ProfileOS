@@ -85,7 +85,9 @@ def quote_message(
     # "כהן — רעננה" after "שלום כהן": the name once is enough.
     subject = (job_name or "").strip()
     name = (customer_name or "").strip()
-    if name and subject.startswith(name):
+    # Only a whole name: "לוי" is not taken out of "לוינסון".
+    if name and subject.startswith(name) and (
+            len(subject) == len(name) or subject[len(name)] in " —-–,"):
         subject = subject[len(name):].strip(" —-–,")
     # A wa.me link carries text only: the PDF is added in the chat by hand,
     # so the message says where it is rather than that it is already there.

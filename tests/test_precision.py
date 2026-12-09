@@ -105,12 +105,72 @@ def test_a_sill_at_the_shops_rate_is_priced_whole_with_its_parts():
     assert sills, "the opening has a sill"
     whole = [line for line in sills if line.metadata.get("family") == "sill"]
     length = float(whole[0].metadata["size_mm"].split("x")[0]) / 1000.0     # the sill overhangs
+    assert whole[0].metadata["length_m"] == pytest.approx(length)
     assert whole[0].unit_price * whole[0].quantity == pytest.approx(180.0 * length)
     # Without the rate the sill is said to be unpriced, not given a price.
     bare = QuoteDraft.start([opening], system_id="generic",
                             fallback_rates={k: v for k, v in rates.items() if k != "sill_m"})
     assert any(code.startswith("SILL") for code in bare.quotation.unpriced_codes)
 
+
+
+_RATES = {"profile": 58.0, "glass_m2": 240.0, "hardware": 120.0, "gasket_m": 6.0,
+          "sill_m": 180.0, "shutter_m2": 600.0, "trim_m": 40.0}
+
+
+def _draft(openings, rates=_RATES):
+    from profileos.quoting.editor import QuoteDraft
+
+    return QuoteDraft.start(openings, system_id="generic", fallback_rates=rates)
+
+
+def _opening(element_id, width, height, accessories):
+    from profileos.elements.model import Opening
+
+    opening = Opening(element_id=element_id, name=element_id, width=width, height=height,
+                      system_id="generic")
+    opening.metadata["accessories"] = accessories
+    return opening
+
+
+def _priced(draft, family):
+    lines = [l for l in draft.variant().bom.lines if l.metadata.get("family") == family]
+    return sum(l.unit_price * l.quantity for l in lines), lines
+
+
+def test_two_openings_sharing_an_accessory_code_are_both_priced():
+    """Same shutter and sill codes on a narrow and a wide opening: the merged
+    line is the area and the length of both, not of the first."""
+    narrow = _opening("EL-1", 1000, 1200, {"sill": "aluminium", "shutter": {"drive": "strap"}})
+    wide = _opening("EL-2", 3000, 1200, {"sill": "aluminium", "shutter": {"drive": "strap"}})
+    one_each = [_priced(_draft([o]), family) for o in (narrow, wide)
+                for family in ("sill", "shutter")]
+    both = _draft([narrow, wide])
+    for family in ("sill", "shutter"):
+        total, lines = _priced(both, family)
+        alone = sum(t for t, ls in one_each if ls and ls[0].metadata["family"] == family)
+        assert total == pytest.approx(alone, rel=1e-3), (family, total, alone)
+
+
+def test_a_trim_is_priced_by_every_metre_it_runs():
+    trim = _opening("EL-1", 1500, 1200, {"trim": True})
+    draft = _draft([trim])
+    total, lines = _priced(draft, "trim")
+    cut_metres = sum(l.quantity for l in draft.variant().bom.lines
+                     if l.supplier_id == "included" and l.unit.value == "m")
+    assert cut_metres > 1.5 * 2  # head and both jambs at least
+    assert total == pytest.approx(40.0 * lines[0].metadata["length_m"])
+    assert lines[0].metadata["length_m"] == pytest.approx(cut_metres)
+
+
+def test_a_screen_without_a_rate_keeps_its_parts_priced_beside_an_all_in_shutter():
+    opening = _opening("EL-1", 1500, 1200,
+                       {"shutter": {"drive": "strap"}, "screen": {"kind": "sliding"}})
+    draft = _draft([opening])
+    included = [l for l in draft.variant().bom.lines if l.supplier_id == "included"]
+    assert included, "the shutter's own parts are in its price"
+    assert not [l for l in included if l.code.upper().startswith(("SCR", "MESH"))], \
+        [l.code for l in included]
 
 
 @pytest.fixture
@@ -209,7 +269,7 @@ def test_a_won_job_asks_only_for_what_it_does_not_already_say():
         schedule=SimpleNamespace(openings=[opening]), advance=lambda *a: None,
     )
     win(job)
-    assert [need.need for need in job.waiting_for] == ["measurement"]
+    assert [need.need for need in job.waiting_for] == ["measurement", "glass_choice"]
 
 
 def test_a_subtitle_that_opens_on_a_code_still_reads_right_to_left():

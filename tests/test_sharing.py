@@ -52,6 +52,9 @@ class TestMessages:
         assert text.count("משפחת לוי") == 1
         assert "עבור רעננה" in text
         assert "מצורפת" not in text and "PDF" in text
+        # A surname inside a longer one is not cut out of it.
+        other = quote_message(brand_name="X", customer_name="לוי", job_name="לוינסון — רעננה")
+        assert "לוינסון — רעננה" in other
 
     def test_quote_message_without_a_total_does_not_invent_one(self):
         text = quote_message(brand_name="X", total=None)

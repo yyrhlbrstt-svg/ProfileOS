@@ -264,14 +264,11 @@ def _accessory_rate(line: BomLine, rates: dict[str, float]) -> float | None:
             return rate * area
         return None
     if kind in ("sill", "trim"):
+        # By every metre it is made of, over every opening the line holds.
         rate = rates.get(f"{kind}_m")
-        size = str(line.metadata.get("size_mm", ""))
-        try:
-            width = float(size.split("x")[0])
-        except (TypeError, ValueError):
-            return None
-        if rate and width > 0:
-            return rate * width / 1000.0 * line.quantity
+        length = line.metadata.get("length_m")
+        if rate and isinstance(length, (int, float)) and length > 0:
+            return rate * length
     return None
 
 
@@ -314,15 +311,27 @@ def price_bom(
     # An accessory priced by the shop's own all-in rate (a shutter per m², a
     # sill per metre) includes its cut lengths and small parts: those lines
     # are part of it, not unpriced material.
+    # Which accessory on which opening that is: (element, accessory code).
     all_in = {
-        ref for line in bom.lines
-        if line.category.value == "accessory" and _accessory_rate(line, fallback_rates) is not None
+        (ref, line.code) for line in bom.lines
+        if line.category.value == "accessory" and line.metadata.get("family")
+        and _accessory_rate(line, fallback_rates) is not None
         for ref in line.element_refs
     }
 
     for line in bom.lines:
         supplier_price: float | None = None
         supplier_id: str | None = None
+
+        # A cut or a part of accessories all priced whole is in their price —
+        # before any list is asked, or it would be charged twice. A part also
+        # serving an accessory without a rate is priced as itself.
+        owners = {tuple(owner) for owner in line.metadata.get("part_of") or []}
+        if owners and owners <= all_in:
+            line.unit_price = 0.0
+            line.supplier_id = "included"
+            line.currency = bom.currency
+            continue
 
         if line.supplier_id:
             supplier = get_supplier(line.supplier_id)
@@ -370,11 +379,6 @@ def price_bom(
             if supplier_price is not None:
                 supplier_id = "shop-rate"
                 at_shop_rate += 1
-            elif not line.metadata.get("family") and set(line.element_refs) & all_in:
-                line.unit_price = 0.0
-                line.supplier_id = "included"
-                line.currency = bom.currency
-                continue
 
         if supplier_price is None:
             supplier_price = _category_fallback(line, fallback_rates)

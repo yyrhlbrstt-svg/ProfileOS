@@ -4038,7 +4038,8 @@ class ElementPage(Page):
             )
 
     #: Kinds that reach the floor: tempered glass on both panes, no window sill.
-    FULL_HEIGHT_KINDS = ("door", "sliding_unit", "shopfront")
+    #: Not "sliding_unit" — that is also the shop's everyday sliding window.
+    FULL_HEIGHT_KINDS = ("door", "shopfront")
 
     def _kind_defaults(self) -> None:
         """Defaults that follow the kind — only over the form's own defaults,
@@ -8601,7 +8602,19 @@ class DeliveryPage(Page):
         try:
             from ..promise import install_start
 
-            start, start_note = install_start(self.session.job, self.session.work_order)
+            job = self.session.job
+            # This job's floor as it is on disk now — not whatever order the
+            # session last held, which may be another job's or out of date.
+            work_order = None
+            if job is not None:
+                from ..mes.store import load_work_order
+                from ..projects import default_store
+
+                work_order = load_work_order(job.job_id, default_store())
+                if work_order is not None and getattr(work_order, "project_id", job.job_id) \
+                        not in ("", job.job_id):
+                    work_order = None
+            start, start_note = install_start(job, work_order)
         except Exception:  # noqa: BLE001 - the plan still stands from the next day
             _log.exception("Could not date the installation from production")
         plan = plan_installation(

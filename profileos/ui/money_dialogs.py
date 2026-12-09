@@ -881,9 +881,12 @@ _UNIT_COLUMN = {"m": "במטרים", "m2": "במ״ר", "kg": "בק״ג", "set": 
 
 
 def _likely_suppliers(job: Any, proposal: Any) -> list[str]:
-    """Who this order probably goes to: the suppliers whose lists price it,
-    then whom the job already ordered from, then the series' maker."""
+    """Who this order probably goes to: the suppliers whose lists price it —
+    and only when no list does, whom the job already ordered from and the
+    series' maker (a name beside a list's own would untick its lines)."""
     names: list[str] = list(proposal.suppliers())
+    if names:
+        return names
     for order in reversed(getattr(job, "material_orders", []) or []):
         if getattr(order, "supplier", "") and order.state.value != "cancelled":
             names.append(order.supplier)
@@ -937,6 +940,10 @@ class MaterialOrderDialog(QDialog):
         self.supplier = QComboBox()
         self.supplier.setEditable(True)
         self.supplier.addItems(_likely_suppliers(job, proposal))
+        if not proposal.suppliers():
+            # Suggestions to pick from, never a supplier chosen for the person.
+            self.supplier.setCurrentIndex(-1)
+            self.supplier.setEditText("")
         self.supplier.lineEdit().setPlaceholderText("שם הספק")
         self.needed_by = QDateEdit()
         self.needed_by.setCalendarPopup(True)

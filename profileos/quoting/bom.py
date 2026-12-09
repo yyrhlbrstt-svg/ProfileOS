@@ -93,8 +93,23 @@ class BomLine:
         """Absorb another line with the same key."""
         self.quantity += other.quantity
         self.element_refs |= other.element_refs
+        # Sizes that add up with the quantity — two shutters of the same code
+        # on different openings are the area of both, not of the first.
+        for key in ADDITIVE_METADATA:
+            if isinstance(other.metadata.get(key), (int, float)):
+                self.metadata[key] = round(
+                    float(self.metadata.get(key) or 0.0) + float(other.metadata[key]), 3)
+        # Whose part a cut or a bought item is: every accessory it serves.
+        if other.metadata.get("part_of"):
+            self.metadata["part_of"] = sorted(
+                set(map(tuple, self.metadata.get("part_of") or []))
+                | set(map(tuple, other.metadata["part_of"])))
         if self.supplier_id is None:
             self.supplier_id = other.supplier_id
+
+
+#: Line metadata that is a total over the line's quantity, summed on merge.
+ADDITIVE_METADATA = ("area_m2", "length_m", "mass_kg")
 
 
 @dataclass
@@ -298,6 +313,9 @@ def build_bom(
             continue
 
         for accessory in fitted:
+            # The part of every cut and bought item: which accessory, on which
+            # opening — so an all-in rate includes only its own parts.
+            owner = [[build.opening.element_id, accessory.code]]
             bom.add(
                 BomLine(
                     category=BomCategory.ACCESSORY,
@@ -309,11 +327,16 @@ def build_bom(
                     metadata={
                         "kind": accessory.kind.value,
                         "size_mm": f"{accessory.width:.0f} x {accessory.height:.0f}",
+                        **accessory.metadata,
+                        # Totals and the family last: a sill's own "kind"
+                        # (aluminium, stone) must not hide that it is a sill,
+                        # nor its own metadata the sizes the price is made of.
                         "area_m2": round(accessory.total_area, 3),
                         "mass_kg": round(accessory.mass * accessory.quantity, 1),
-                        **accessory.metadata,
-                        # The family last: a sill's own "kind" (aluminium,
-                        # stone) must not hide that it is a sill.
+                        # Every length it is made of — a trim runs up both
+                        # jambs and along the head, not only the width.
+                        "length_m": round(sum(cut.total_length for cut in accessory.cuts)
+                                          * accessory.quantity / 1000.0, 3),
                         "family": accessory.kind.value,
                     },
                 )
@@ -329,6 +352,7 @@ def build_bom(
                         ),
                         unit=Unit.METRE,
                         element_refs={build.opening.element_id},
+                        metadata={"part_of": owner},
                     )
                 )
             for part in accessory.parts:
@@ -344,6 +368,7 @@ def build_bom(
                         ),
                         supplier_id=part.supplier,
                         element_refs={build.opening.element_id},
+                        metadata={"part_of": owner},
                     )
                 )
             for warning in accessory.warnings:

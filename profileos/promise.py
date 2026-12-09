@@ -308,7 +308,12 @@ def install_start(job: Any, work_order: Any = None, *, today: date | None = None
         ready = finish_after(norm * len(open_items) / len(items), today, pace, calendar)
         start = calendar.next_working_day(ready + timedelta(days=1))
         return start, f"{share} — ההתקנה מתוכננת אחרי סיום הייצור, מ{say_day(start)}"
-    if status in _ORDERED or status in ("enquiry", "quoted"):
+    if status == "in_production":
+        # In production with nothing scanned: the floor's progress is not
+        # known, so no date is invented from the queue either.
+        return soonest, ("אין רישום ברצפת הייצור לעבודה הזו — "
+                         "ודאו שהייצור יסתיים לפני יום ההתקנה")
+    if status in ("won", "enquiry", "quoted"):
         norm = sum((getattr(job, "norm_hours", None) or {}).values())
         said = promise(new_hours=norm, exclude_job=job.job_id, today=today,
                        timebook=timebook, settings=settings)

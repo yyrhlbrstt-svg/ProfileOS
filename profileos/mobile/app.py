@@ -720,6 +720,14 @@ def build_router(state: MobileState | None = None) -> Any:
                 fresh.advance(JobStatus.INSTALLED, note)
                 moved = True
             store.save(fresh)
+            if moved:
+                # Handed over on site: the installation visit is done too.
+                try:
+                    from ..projects.agenda import default_agenda
+
+                    default_agenda().close_installations(job.job_id)
+                except Exception:  # noqa: BLE001 - the handover is kept either way
+                    _log.exception("Installation visit not closed for %s", job.job_id)
             with tempfile.TemporaryDirectory() as scratch:
                 source = _Path(scratch) / "signature.png"
                 source.write_bytes(image)
