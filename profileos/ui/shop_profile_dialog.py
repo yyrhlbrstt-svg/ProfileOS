@@ -129,11 +129,18 @@ class ShopProfileDialog(QDialog):
             caption.setWordWrap(True)
             # One label width on every step, so the fields do not jump.
             caption.setFixedWidth(METRICS.space(48))
-            caption.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+            # Leading: the right-hand edge in Hebrew, next to its field.
+            caption.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeading)
             field = self._field(question)
             holder = QVBoxLayout()
             holder.setSpacing(METRICS.space(1))
-            holder.addWidget(field)
+            if isinstance(field, (QDoubleSpinBox, QComboBox)):
+                # A short field sits at the start of its row, beside its label.
+                # Absolute right: a number field is itself left-to-right.
+                holder.addWidget(field, 0, Qt.AlignmentFlag.AlignRight
+                                 | Qt.AlignmentFlag.AlignAbsolute)
+            else:
+                holder.addWidget(field)
             if question.hint:
                 hint = QLabel(question.hint)
                 hint.setObjectName("Hint")
@@ -161,6 +168,7 @@ class ShopProfileDialog(QDialog):
                 field.addItem(option, option)
             index = field.findData(value) if value else 0
             field.setCurrentIndex(max(0, index))
+            field.setMinimumWidth(METRICS.space(44))
         elif question.kind == sp.MULTI:
             field = QWidget()
             field.setObjectName("ChoiceGrid")
