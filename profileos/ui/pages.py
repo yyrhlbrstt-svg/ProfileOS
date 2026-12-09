@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QTabWidget,
@@ -409,6 +410,7 @@ class HomePage(Page):
             ("elements", "פתחים"), ("area", "שטח"),
             ("quote", "הצעת מחיר"), ("floor", "בייצור"),
         ])
+        self.stats.setProperty("held_hidden", True)
         self.stats.setVisible(False)
         self.body.addWidget(self.stats)
 
@@ -528,6 +530,10 @@ class HomePage(Page):
         for part in (self.insights_card, field_card, recent):
             wide_column.addWidget(part)
         wide_column.addStretch(1)
+        # Both columns may narrow on a laptop: their tables scroll and their
+        # text wraps, rather than the page growing past the window's edge.
+        wide.setMinimumWidth(420)
+        side.setMinimumWidth(300)
         grid.addWidget(wide, 0, 0)
         grid.addWidget(side, 0, 1)
         grid.setColumnStretch(0, 3)
@@ -1177,6 +1183,7 @@ class HomePage(Page):
         for label in (self.hello, self.hello_date):
             words.addWidget(label)
         words.addSpacing(METRICS.space(5))
+        self.business.hide_when_empty = False
         lead = self.business.tiles["backlog"]
         lead.setProperty("lead", True)
         self.business.layout().setStretchFactor(lead, 2)
@@ -1196,7 +1203,11 @@ class HomePage(Page):
 
         self.hero_render = QSvgWidget()
         self.hero_render.setObjectName("InstrumentRender")
-        self.hero_render.setFixedSize(380, 290)
+        # The picture gives way first on a narrow window; the figures do not.
+        self.hero_render.setMinimumSize(200, 150)
+        self.hero_render.setMaximumSize(380, 290)
+        self.hero_render.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.hero_render.renderer().setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
         self.hero_render.setVisible(False)
         self._hero_key = ""
         outer.addWidget(self.hero_render, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -3646,19 +3657,29 @@ class ElementPage(Page):
         # The whole build-up and its U value, never cut to "J ·".
         self.glass.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
 
-        for label, widget in [
-            ("שם", self.name), ("סוג", self.kind), ("רוחב", self.width),
-            ("גובה", self.height), ("כמות", self.quantity), ("עמודות", self.columns),
-            ("שורות", self.rows), ("עמודת כנף", self.sash_column), ("שורת כנף", self.sash_row),
-            ("סוג פתיחה", self.sash_type), ("גובה סף", self.sill_height),
-            ("צורה", self.shape), ("גובה ימין", self.height_right),
-            ("גובה קשת", self.rise),
-            ("סדרה", self.system), ("זכוכית", self.glass),
-            ("תריס", self.shutter), ("רשת", self.screen), ("אדן", self.sill),
-            ("מיקום", self.location), ("קומה", self.floor),
-        ]:
-            fields.add(label, widget)
-        form_card.add(fields)
+        # Four groups, in the order the window is thought of: what and how
+        # big, how it is divided and opens, what it is made of, where it goes.
+        # Twenty-one fields in one column read as a form to get through.
+        sections = (
+            ("מה וכמה", [("שם", self.name), ("סוג", self.kind), ("רוחב", self.width),
+                         ("גובה", self.height), ("כמות", self.quantity), ("צורה", self.shape),
+                         ("גובה ימין", self.height_right), ("גובה קשת", self.rise)]),
+            ("חלוקה ופתיחה", [("עמודות", self.columns), ("שורות", self.rows),
+                              ("עמודת כנף", self.sash_column), ("שורת כנף", self.sash_row),
+                              ("סוג פתיחה", self.sash_type), ("גובה סף", self.sill_height)]),
+            ("מה הוא עשוי", [("סדרה", self.system), ("זכוכית", self.glass),
+                             ("תריס", self.shutter), ("רשת", self.screen), ("אדן", self.sill)]),
+            ("איפה", [("מיקום", self.location), ("קומה", self.floor)]),
+        )
+        for index, (heading, items) in enumerate(sections):
+            if index:
+                caption = QLabel(heading)
+                caption.setObjectName("FormSection")
+                form_card.add(caption)
+                fields = FieldGrid()
+            for label, widget in items:
+                fields.add(label, widget)
+            form_card.add(fields)
         form_card.body.addStretch(1)
         # On a laptop the form is taller than the screen: it scrolls, rather
         # than cutting its last fields off at the card's edge.
@@ -4881,7 +4902,7 @@ class NestingPage(Page):
         from_rack = used_from_rack(report)
         remnants = sum(len(r.reusable_remnants(300.0)) for r in report.results.values())
         self.stats.update_many({
-            "bars": (str(report.total_bars), f"\u2066{report.total_stock_length / 1000:.1f} m\u2069"),
+            "bars": (str(report.total_bars), f"\u2066{report.total_stock_length / 1000:.1f}\u2069 מ׳ פרופיל"),
             "pieces": (str(sum(r.total_pieces for r in report.results.values())), ""),
             "yield": (f"{report.overall_yield_pct:.2f}%", "יעד 97.5%"),
             "waste": (f"{100 - report.overall_yield_pct:.2f}%", ""),
@@ -4896,7 +4917,9 @@ class NestingPage(Page):
             rows.append([
                 profile_id, result.bar_count, result.total_pieces,
                 f"{result.yield_pct:.2f}%", f"{result.waste_pct:.2f}%",
-                result.strategy, "כן" if result.optimal else "—",
+                {"milp": "אופטימלי", "ffd": "מהיר", "bfd": "מהיר, התאמה טובה",
+                 "auto": "אוטומטי"}.get(result.strategy, result.strategy),
+                "כן" if result.optimal else "—",
             ])
             colours[(index, 3)] = (
                 self.colours.success if result.yield_pct >= 95 else self.colours.warning
@@ -5694,15 +5717,17 @@ class QuotePage(Page):
             self.notes.setPlainText("\n".join(f"• {w}" for w in warnings) or "אין אזהרות.")
             self._show_promise(variant)
 
+            symbol = "₪" if variant.policy.currency == "ILS" else variant.policy.currency
+
+            def money(value: float) -> str:
+                return f"⁦{value:,.0f} {symbol}⁩"
+
             self.stats.update_many({
-                "net": (
-                    f"{totals['net']:,.0f}",
-                    "₪" if variant.policy.currency == "ILS" else variant.policy.currency,
-                ),
-                "vat": (f"{totals['vat']:,.0f}", f"{variant.policy.tax_pct:g}%"),
-                "gross": (f"{totals['gross']:,.0f}",
+                "net": (money(totals["net"]), ""),
+                "vat": (money(totals["vat"]), f"⁦{variant.policy.tax_pct:g}%⁩"),
+                "gross": (money(totals["gross"]),
                           "חסרים מחירים — הסכום לא שלם" if self._incomplete(draft) else ""),
-                "margin": (f"{sheet['margin_after_edits']:,.0f}", "אחרי עריכות ידניות"),
+                "margin": (money(sheet["margin_after_edits"]), "אחרי עריכות ידניות"),
                 "kg": (f"{variant.aluminium_kg:,.0f}", f"ק״ג · {variant.finish.hebrew}"),
             })
             self.header.set_subtitle(
@@ -6128,6 +6153,7 @@ class ShopFloorPage(Page):
         items_layout = QVBoxLayout(items_page)
         items_layout.setContentsMargins(0, METRICS.space(3), 0, 0)
         self.items = DataTable(["מזהה", "סוג", "תיאור", "שלב", "התקדמות"], empty_text="שחררו פקודת עבודה — והפריטים יופיעו כאן לסריקה")
+        self.items.stretch(2)
         items_layout.addWidget(self.items, 1)
         tabs.addTab(items_page, "פריטי ייצור")
         tabs.addTab(self._hours_tab(), "שעות עבודה")
@@ -6705,9 +6731,9 @@ class GlassPage(Page):
             (r.stages_used or 0 for r in report.results.values()), default=0
         )
         self.stats.update_many({
-            "sheets": (str(report.sheet_count), f"{report.total_stock_area / 1e6:.1f} m²"),
+            "sheets": (str(report.sheet_count), f"\u2066{report.total_stock_area / 1e6:.1f}\u2069 מ״ר"),
             "panes": (str(sum(r.total_pieces for r in report.results.values())), ""),
-            "yield": (f"{report.yield_pct:.2f}%", f"\u2066{report.total_placed_area / 1e6:.1f} m²\u2069 זיגוג"),
+            "yield": (f"\u2066{report.yield_pct:.1f}%\u2069", f"\u2066{report.total_placed_area / 1e6:.1f}\u2069 מ״ר זיגוג"),
             "offcuts": (str(offcuts), "חוזרות למדף"),
             "stages": (str(stages) if stages else "—", "פניות קו"),
         })
@@ -8352,6 +8378,7 @@ class DeliveryPage(Page):
             ["הובלה", "סימון", "מיקום", "קומה", "מידה", "כמות", "ק״ג", "נשיאה", "אביזרים"],
             empty_text="תכנן פתחים ולחץ ״תכנן״ — הרשימה נבנית מהעבודה שעל השולחן",
         )
+        self.loads_table.stretch(7)        # what carries it: the long words
         loading.add(self.loads_table, 1)
         splitter.addWidget(loading)
 
@@ -8365,6 +8392,7 @@ class DeliveryPage(Page):
             ["יום", "תאריך", "יחידות", "שעות"],
             empty_text="אין תכנון עדיין",
         )
+        self.days_table.stretch(0)
         schedule.add(self.days_table, 1)
         side_layout.addWidget(schedule, 1)
 
@@ -8577,10 +8605,13 @@ class CataloguePage(Page):
         self.tabs = tabs
         # The intake figures belong to the intake: elsewhere they are empty
         # boxes taking the room the tables need.
-        tabs.currentChanged.connect(
-            lambda _index: self.stats.setVisible(tabs.currentWidget() is self.ingest_page)
-        )
-        self.stats.setVisible(False)
+        def follow_tab(_index: int) -> None:
+            on = tabs.currentWidget() is self.ingest_page
+            self.stats.setProperty("held_hidden", not on)
+            self.stats.setVisible(on and not self.stats.is_empty())
+
+        tabs.currentChanged.connect(follow_tab)
+        follow_tab(tabs.currentIndex())
 
     # -- supplier price lists ------------------------------------------------ #
     def _prices_tab(self) -> QWidget:
@@ -10100,6 +10131,11 @@ class SystemPage(Page):
         # instead of ending in "…" exactly where the instruction was.
         self.setup_table.setWordWrap(True)
         self.setup_table.stretch(5)
+        # Both sentence columns share the slack, so neither is cut to "…".
+        from PySide6.QtWidgets import QHeaderView
+
+        self.setup_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.setup_table.setTextElideMode(Qt.TextElideMode.ElideNone)
         layout.addWidget(self.setup_table, 1)
 
         note = QLabel(
@@ -12541,8 +12577,8 @@ class ViewPage(Page):
 
         note = QLabel(
             "המודל נבנה מאותם חתכי פרופיל ולפי אותם כללי מערכת שמייצרים את "
-            "רשימת החיתוך — מה שמצויר כאן הוא מה שהמפעל יבנה. הייצוא כותב SVG "
-            "להדפסה, glTF לכל כלי תלת-ממד, וצפיין אינטראקטיבי עצמאי."
+            "רשימת החיתוך — מה שמצויר כאן הוא מה שהמפעל יבנה. ״ייצא״ שומר "
+            "תמונה להדפסה, קובץ תלת־ממד לכל תוכנה אחרת, וצפיין שהלקוח פותח בדפדפן."
         )
         note.setObjectName("Hint")
         note.setWordWrap(True)
@@ -12905,6 +12941,7 @@ class AccountsPage(Page):
 
     def build(self) -> None:
         audit = QPushButton("ביקורת")
+        audit.setObjectName("Primary")
         audit.clicked.connect(self.run_audit)
         self.header.add_action(audit)
 

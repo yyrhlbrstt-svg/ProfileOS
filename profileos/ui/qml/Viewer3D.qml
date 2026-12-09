@@ -46,14 +46,16 @@ Item {
     readonly property bool lightGround: root.background.hslLightness > 0.5
     readonly property color studioTop: lightGround ? Qt.lighter(root.background, 1.04)
                                                    : Qt.lighter(root.background, 1.55)
-    readonly property color studioMiddle: lightGround ? Qt.darker(root.background, 1.03)
+    // On a light window the lower half brightens towards the lit floor, so
+    // the ground has no seam — an infinity cove, as in a product studio.
+    readonly property color studioMiddle: lightGround ? Qt.lighter(root.background, 1.03)
                                                       : root.background
-    readonly property color studioBottom: lightGround ? Qt.darker(root.background, 1.16)
+    readonly property color studioBottom: lightGround ? Qt.lighter(root.background, 1.07)
                                                       : Qt.darker(root.background, 1.08)
     //: The floor is lit by the key light and the studio; its own colour is
     //: set darker so that, lit, it lands on the backdrop's tone and only the
     //: shadow shows where the ground is.
-    property real floorTone: lightGround ? 0.38 : 0.42
+    property real floorTone: lightGround ? 0.56 : 0.55
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
@@ -85,12 +87,15 @@ Item {
     }
     PrincipledMaterial {
         id: glass
-        baseColor: "#C9E4EA"
+        // Float glass: a faint green-teal body (the colour its edge shows)
+        // that lets the room through, and a clear reflection of the sky —
+        // not a white film.
+        baseColor: "#6F9C99"
         metalness: 0.0
-        roughness: 0.02
-        opacity: 0.30
+        roughness: 0.03
+        opacity: 0.40
         alphaMode: PrincipledMaterial.Blend
-        specularAmount: 1.0
+        specularAmount: 0.65
         cullMode: Material.NoCulling
         depthDrawMode: Material.NeverDepthDraw
     }

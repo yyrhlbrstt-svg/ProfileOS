@@ -293,10 +293,12 @@ class CanvasView(QWidget):
         painter.drawLine(QPointF(x, y - 4), QPointF(x, y + 4))
         painter.drawLine(QPointF(x + pixels, y - 4), QPointF(x + pixels, y + 4))
 
-        label = f"{step:g} mm" if step < 1000 else f"{step / 1000:g} m"
-        font = QFont(MONO_FONTS[0], 9)
+        label = f"⁦{step:g}⁩ מ״מ" if step < 1000 else f"⁦{step / 1000:g}⁩ מ׳"
+        from .theme import UI_FONTS
+
+        font = QFont(UI_FONTS[0], 9)
         painter.setFont(font)
-        painter.drawText(QPointF(x + pixels + 8, y + 4), ltr(label))
+        painter.drawText(QPointF(x + pixels + 8, y + 4), label)
 
     # -- helpers for subclasses ---------------------------------------------- #
     def world_path(self, rings: Sequence[Sequence[tuple[float, float]]]) -> QPainterPath:
@@ -1284,17 +1286,26 @@ class SheetView(QWidget):
             )
 
         # Caption under the sheet.
-        painter.setFont(QFont(MONO_FONTS[0], 9))
+        from .theme import UI_FONTS
+
+        painter.setFont(QFont(UI_FONTS[0], 9))
         painter.setPen(QPen(_colour(palette.text_muted)))
-        stages = f", {layout.stages_used}-stage" if layout.stages_used else ""
+        stages = f" — ⁦{layout.stages_used}⁩ פניות קו" if layout.stages_used else ""
         painter.drawText(
             QRectF(left, top + height + 2, width, geometry.label_height),
-            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            ltr(
-                f"sheet {index + 1}  {layout.stock.name}  "
-                f"{layout.piece_count} pieces  {layout.yield_pct:.1f}% yield{stages}"
-            ),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignAbsolute,
+            f"לוח ⁦{index + 1}⁩, {_stock_hebrew(layout.stock.name)}: ⁦{layout.piece_count}⁩ שמשות, "
+            f"ניצולת ⁦{layout.yield_pct:.1f}%⁩{stages}",
         )
+
+
+#: The glass merchants' plate names, as the shop says them.
+_STOCK_HEBREW = {"jumbo (PLF)": "ג׳מבו", "half jumbo": "חצי ג׳מבו", "split": "חצי לוח",
+                 "band": "פס"}
+
+
+def _stock_hebrew(name: str) -> str:
+    return _STOCK_HEBREW.get(name, f"⁦{name}⁩")
 
 
 __all__ = [

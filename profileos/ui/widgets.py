@@ -210,13 +210,34 @@ class StatRow(QWidget):
             self.tiles[key] = tile
             layout.addWidget(tile)
 
+    #: A strip of nothing but "—" is not shown: an empty page says what to
+    #: do in its own words, not with a row of dashes. Set False where the
+    #: figures must stay in place even before there are any (the instrument).
+    hide_when_empty = True
+
     def set(self, key: str, value: str, note: str = "") -> None:
         if key in self.tiles:
             self.tiles[key].set(value, note)
+        self._fit_visibility()
 
     def update_many(self, values: dict[str, tuple[str, str]]) -> None:
         for key, (value, note) in values.items():
-            self.set(key, value, note)
+            if key in self.tiles:
+                self.tiles[key].set(value, note)
+        self._fit_visibility()
+
+    def is_empty(self) -> bool:
+        return all(bool(tile.value.property("empty")) for tile in self.tiles.values())
+
+    def _fit_visibility(self) -> None:
+        if not self.hide_when_empty or self.property("held_hidden"):
+            return
+        self.setVisible(not self.is_empty())
+
+    def showEvent(self, event: Any) -> None:  # noqa: N802 - Qt naming
+        super().showEvent(event)
+        if self.hide_when_empty and self.is_empty() and not self.property("held_hidden"):
+            self.hide()
 
     def value(self, key: str) -> str:
         """What a tile currently reads — so code and tests can ask."""
@@ -688,6 +709,8 @@ def reposition_toasts(window: QWidget) -> None:
     for toast in getattr(window, "_toasts", []):
         toast.adjustSize()
         y -= toast.height()
-        toast.move((window.width() - toast.width()) // 2, y)
+        # The far (left) corner of the work area: the sidebar is on the right,
+        # and a page's own buttons and rows sit in the middle and the right.
+        toast.move(METRICS.space(6), y)
         toast.raise_()
         y -= METRICS.space(1)

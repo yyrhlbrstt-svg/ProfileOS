@@ -1090,6 +1090,14 @@ class MainWindow(QMainWindow):
         self.session.set_job(job)
         if job.schedule is not None:
             self.session.load_schedule(job.schedule)
+        # The cutting and the glass already worked out, as a shop that has
+        # been at the job a week would have them: the pages open on a result.
+        if self.session.builds:
+            for title, action in (("Nesting", "run"), ("Glass", "run"), ("Quotation", "start_draft")):
+                try:
+                    getattr(self.page(title), action)()
+                except Exception:  # noqa: BLE001 - the showroom opens regardless
+                    pass
         for page in self.pages:
             try:
                 page.refresh()

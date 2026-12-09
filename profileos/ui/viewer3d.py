@@ -68,7 +68,7 @@ def _floor_fade() -> str:
 
     from PySide6.QtGui import QColor, QImage, QPainter, QRadialGradient
 
-    path = Path(tempfile.gettempdir()) / "profileos-ui" / "floor-fade.png"
+    path = Path(tempfile.gettempdir()) / "profileos-ui" / "floor-fade-2.png"
     if path.is_file():
         return str(path)
     try:
@@ -77,9 +77,11 @@ def _floor_fade() -> str:
         image = QImage(size, size, QImage.Format.Format_ARGB32)
         image.fill(QColor(0, 0, 0, 0))
         gradient = QRadialGradient(size / 2, size / 2, size / 2)
-        gradient.setColorAt(0.0, QColor(255, 255, 255, 255))
-        gradient.setColorAt(0.35, QColor(255, 255, 255, 235))
-        gradient.setColorAt(1.0, QColor(255, 255, 255, 0))
+        # A long, smooth falloff: the floor is there under the window and
+        # gone well before the edge — no ring, no bowl.
+        for stop, alpha in ((0.0, 255), (0.18, 235), (0.38, 160), (0.58, 70),
+                            (0.78, 18), (1.0, 0)):
+            gradient.setColorAt(stop, QColor(255, 255, 255, alpha))
         painter = QPainter(image)
         painter.fillRect(0, 0, size, size, gradient)
         painter.end()
