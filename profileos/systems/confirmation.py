@@ -148,6 +148,11 @@ class Confirmation:
     #: Article numbers by role, when the catalogue names them.
     profiles: dict[str, str] = field(default_factory=dict)
     notes: str = ""
+    #: The catalogue's glazing table, one dict per row: ``glass_min``,
+    #: ``glass_max`` [mm], ``bead``, ``inner_gasket``, ``outer_gasket``.
+    #: Optional — without it the cut list says the bead and gaskets are the
+    #: series' defaults and unchecked; with it every pane is held to it.
+    glazing: list[dict[str, Any]] = field(default_factory=list)
     #: The catalogue edition the figures were read from, when it was taken in
     #: (see :mod:`profileos.catalogue.editions`). A newer accepted edition
     #: then asks for them to be read again.
@@ -186,12 +191,49 @@ class Confirmation:
                 "מרווח הזכוכית גדול מהכיסוי — כנראה הוחלפו ביניהם, "
                 "השמשה תיפול מהסרגל"
             )
+        found.extend(self.glazing_problems())
         overlap = self.values.get("sash_overlap")
         sash_clearance = self.values.get("sash_clearance")
         if overlap is not None and sash_clearance is not None and sash_clearance >= overlap:
             found.append(
                 "מרווח הכנף גדול מהחפיפה — כנראה הוחלפו ביניהם, הכנף לא תיסגר"
             )
+        return found
+
+    def glazing_problems(self) -> list[str]:
+        """What is wrong with the glazing table, row by row."""
+        found: list[str] = []
+        rows: list[tuple[float, float, int]] = []
+        largest = self.values.get("max_glass_thickness")
+        for number, row in enumerate(self.glazing, start=1):
+            try:
+                low = float(row.get("glass_min"))
+                high = float(row.get("glass_max"))
+            except (TypeError, ValueError):
+                found.append(f"טבלת הזיגוג, שורה ⁦{number}⁩: חסר טווח עובי זכוכית")
+                continue
+            if low <= 0 or high < low:
+                found.append(
+                    f"טבלת הזיגוג, שורה ⁦{number}⁩: טווח העובי ⁦{low:g}–{high:g}⁩ "
+                    "לא תקין — מהקטן לגדול"
+                )
+            if not str(row.get("bead") or "").strip():
+                found.append(f"טבלת הזיגוג, שורה ⁦{number}⁩: חסר מק״ט סרגל")
+            if not str(row.get("inner_gasket") or "").strip():
+                found.append(f"טבלת הזיגוג, שורה ⁦{number}⁩: חסר מק״ט גומי פנימי")
+            if largest is not None and high > largest + 1e-6:
+                found.append(
+                    f"טבלת הזיגוג, שורה ⁦{number}⁩: ⁦{high:g}⁩ מ״מ — יותר מעובי "
+                    f"הזכוכית המרבי של הסדרה (⁦{largest:g}⁩ מ״מ)"
+                )
+            rows.append((low, high, number))
+        rows.sort()
+        for (low_a, high_a, a), (low_b, high_b, b) in zip(rows, rows[1:]):
+            if low_b <= high_a + 1e-6:
+                found.append(
+                    f"טבלת הזיגוג: שורות ⁦{a}⁩ ו־⁦{b}⁩ חופפות בעובי — "
+                    "לכל עובי צריך סרגל אחד"
+                )
         return found
 
     @property
@@ -201,7 +243,7 @@ class Confirmation:
     def to_rules(self, name: str = "") -> Any:
         """Build the rule set the cut list is derived from."""
         from ..elements.rules import (
-            FrameRules, GlassRules, MullionRules, SashRules, SystemRules,
+            FrameRules, GlassRules, GlazingRow, MullionRules, SashRules, SystemRules,
         )
 
         problems = self.problems()
@@ -235,6 +277,17 @@ class Confirmation:
                 end_deduction=values.get("mullion_end_deduction", 0.0),
             ),
             profiles=dict(self.profiles),
+            glazing=[
+                GlazingRow(
+                    glass_min=float(row["glass_min"]),
+                    glass_max=float(row["glass_max"]),
+                    bead=str(row["bead"]).strip(),
+                    inner_gasket=str(row["inner_gasket"]).strip(),
+                    outer_gasket=str(row.get("outer_gasket") or "").strip(),
+                    source=str(row.get("source") or self.source),
+                )
+                for row in self.glazing
+            ],
             notes=self.notes or None,
         )
 
@@ -248,6 +301,7 @@ class Confirmation:
             "values": dict(self.values),
             "profiles": dict(self.profiles),
             "notes": self.notes,
+            "glazing": [dict(row) for row in self.glazing],
             "edition_id": self.edition_id,
         }
 
@@ -263,6 +317,7 @@ class Confirmation:
             values={k: float(v) for k, v in (data.get("values") or {}).items()},
             profiles=dict(data.get("profiles") or {}),
             notes=data.get("notes", ""),
+            glazing=[dict(row) for row in (data.get("glazing") or []) if isinstance(row, dict)],
             edition_id=data.get("edition_id", "") or "",
         )
 

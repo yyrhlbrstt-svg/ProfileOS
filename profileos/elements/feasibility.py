@@ -719,7 +719,18 @@ def check_element(
             )
         )
 
-    if not build.may_be_cut:
+    for problem in build.glazing_problems:
+        report.findings.append(
+            Finding(
+                severity=Severity.BLOCKER,
+                code="glazing.no_row",
+                hebrew=problem,
+                english="no bead/gasket in the series' glazing table for this glass",
+                subject=opening.element_id,
+            )
+        )
+
+    if not build.may_be_cut and not build.glazing_problems:
         report.findings.append(
             Finding(
                 severity=Severity.NOTE,

@@ -116,6 +116,33 @@ class MullionRules(BaseModel):
     notch_depth: float = Field(default=0.0, ge=0)
 
 
+class GlazingRow(BaseModel):
+    """One line of a series' glazing table: which bead and gaskets hold
+    glass of a given thickness.
+
+    A catalogue prints this as a table — glass 20–24 mm: bead X, gasket Y.
+    A bead one size off leaves the pane loose or the gasket crushed, which is
+    exactly the "the rubber does not match reality" complaint, so the bead
+    and gaskets are chosen per pane from this table, never from one fixed
+    code for the whole series.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Glass thickness range this row covers, both ends inclusive [mm].
+    glass_min: float = Field(gt=0)
+    glass_max: float = Field(gt=0)
+    #: Article numbers from the catalogue.
+    bead: str
+    inner_gasket: str
+    outer_gasket: str = ""
+    #: Catalogue and page the row was read from.
+    source: str = ""
+
+    def covers(self, thickness: float) -> bool:
+        return self.glass_min - 1e-6 <= thickness <= self.glass_max + 1e-6
+
+
 class SystemRules(BaseModel):
     """The complete parametric rule set for one profile system series.
 
@@ -140,7 +167,18 @@ class SystemRules(BaseModel):
     profiles: dict[str, str] = Field(default_factory=dict)
     #: Hardware rules keyed by sash opening type.
     hardware: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+    #: The catalogue's glazing table: bead and gaskets by glass thickness.
+    #: Empty when nobody has entered it — then the bead and gaskets on the
+    #: cut list are the series' default codes and are said to be unchecked.
+    glazing: list[GlazingRow] = Field(default_factory=list)
     notes: str | None = None
+
+    def glazing_for(self, thickness: float) -> GlazingRow | None:
+        """The glazing-table row for this glass thickness, if there is one."""
+        for row in self.glazing:
+            if row.covers(thickness):
+                return row
+        return None
 
     def profile_for(self, role: str, default: str | None = None) -> str:
         return self.profiles.get(role, default or f"{self.id.upper()}-{role.upper()}")
@@ -218,6 +256,7 @@ __all__ = [
     "SashRules",
     "FrameRules",
     "GasketRules",
+    "GlazingRow",
     "MullionRules",
     "SystemRules",
     "DEFAULT_SYSTEM_RULES",

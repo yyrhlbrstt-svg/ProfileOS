@@ -36,6 +36,10 @@ from .rules import SystemRules, get_system_rules
 _log = get_logger("elements.builder")
 
 
+#: Opens the one warning a confirmed series without a glazing table carries.
+GLAZING_UNCHECKED = "טבלת הזיגוג לא הוזנה"
+
+
 def _cell_name(key: tuple[int, int]) -> str:
     """A cell as the shop says it, counted from one: ״שורה 1, פתח 2״."""
     row, column = key
@@ -178,17 +182,25 @@ class ElementBuild:
     #: This travels with the build all the way to the cut list, because that is
     #: the last moment anybody can stop a bar being cut to a guessed figure.
     provenance: Provenance = Provenance.TYPICAL
+    #: Panes the series' glazing table has no bead or gasket for. Any one of
+    #: them stops the build being cut: the bead on the list would not hold it.
+    glazing_problems: list[str] = field(default_factory=list)
 
     @property
     def may_be_cut(self) -> bool:
         """Whether these lengths came from the system supplier's own figures."""
-        return self.provenance.may_be_cut_to
+        return self.provenance.may_be_cut_to and not self.glazing_problems
 
     @property
     def production_banner(self) -> str | None:
         """The line that has to appear on any sheet made from guessed numbers."""
         if self.may_be_cut:
             return None
+        if self.provenance.may_be_cut_to:
+            return (
+                "לא לייצור — יש שמשה שאין לה סרגל וגומי בטבלת הזיגוג של היצרן. "
+                "NOT FOR PRODUCTION — a pane has no bead/gasket in the glazing table."
+            )
         return (
             "לא לייצור — הקיזוזים אינם מקטלוג היצרן. "
             "NOT FOR PRODUCTION — these deductions are not the supplier's."
@@ -566,8 +578,38 @@ class ElementBuilder:
         )
         build.glass.append(panel)
 
+        # Bead and gaskets come from the series' glazing table, by this pane's
+        # thickness: one bead for every pane is how a 24 mm unit ends up with
+        # the 20 mm unit's gasket and rattles in its frame.
+        thickness = build_up.total_thickness
+        glazing = rules.glazing_for(thickness) if rules.glazing else None
+        gasket_codes = (("GK-IN", "Inner glazing gasket"), ("GK-OUT", "Outer glazing gasket"))
+        if glazing is not None:
+            bead_profile = glazing.bead
+            gasket_codes = ((glazing.inner_gasket, "Inner glazing gasket"),) + (
+                ((glazing.outer_gasket, "Outer glazing gasket"),)
+                if glazing.outer_gasket else ()
+            )
+        else:
+            bead_profile = rules.profile_for("bead")
+            if rules.glazing:
+                ranges = ", ".join(
+                    f"⁦{row.glass_min:g}–{row.glass_max:g}⁩" for row in rules.glazing
+                )
+                build.glazing_problems.append(
+                    f"{_cell_name(cell.key)}: לזכוכית בעובי ⁦{thickness:g}⁩ מ״מ אין שורה "
+                    f"בטבלת הזיגוג של הסדרה (יש: {ranges} מ״מ) — אין סרגל וגומי "
+                    "מאושרים לשמשה הזו."
+                )
+            elif build.provenance.may_be_cut_to and not any(
+                w.startswith(GLAZING_UNCHECKED) for w in build.warnings
+            ):
+                build.warnings.append(
+                    f"{GLAZING_UNCHECKED} — הסרגל והגומיות הם מק״טי ברירת המחדל של "
+                    "הסדרה. כדאי להזין את טבלת הזיגוג מהקטלוג (״הזן נתוני יצרן״)."
+                )
+
         # Glazing beads: four mitred pieces sized to the glazing rebate.
-        bead_profile = rules.profile_for("bead")
         build.cuts.append(
             MemberCut(
                 profile_id=bead_profile,
@@ -594,7 +636,7 @@ class ElementBuilder:
         # Gaskets: one run inside and one outside the pane.
         allowance = rules.gasket.corner_allowance
         run_length = round(panel.perimeter + allowance, 1)
-        for code, name in (("GK-IN", "Inner glazing gasket"), ("GK-OUT", "Outer glazing gasket")):
+        for code, name in gasket_codes:
             build.gaskets.append(GasketRun(code=code, name=name, length=run_length, quantity=1))
 
     def _add_sash(

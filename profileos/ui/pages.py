@@ -10026,6 +10026,7 @@ class CataloguePage(Page):
             entered_by=values["entered_by"],
             values=values["figures"],
             profiles=values["profiles"],
+            glazing=values.get("glazing", []),
             edition_id=values["edition_id"],
         )
         try:

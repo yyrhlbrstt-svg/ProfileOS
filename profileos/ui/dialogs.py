@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -1304,12 +1306,65 @@ class ConfirmSystemDialog(_FormDialog):
         self.profiles: dict[str, QLineEdit] = {}
         for role, label in (
             ("frame", "מק״ט משקוף"), ("sash", "מק״ט כנף"),
-            ("mullion", "מק״ט זקף"), ("transom", "מק״ט קורה"), ("bead", "מק״ט סרגל"),
+            ("mullion", "מק״ט זקף"), ("transom", "מק״ט קורה"), ("bead", "מק״ט סרגל (בלי טבלת זיגוג)"),
         ):
             field = QLineEdit()
             field.setPlaceholderText("מספר הפריט בקטלוג")
             self.profiles[role] = field
             self.grid.add(label, field)
+
+        # The glazing table: which bead and gaskets hold which glass. One row
+        # per line of the catalogue's table, typed with the page open.
+        glazing_title = QLabel("טבלת זיגוג — סרגל וגומי לפי עובי הזכוכית")
+        glazing_title.setObjectName("CardTitle")
+        glazing_hint = QLabel(
+            "שורה לכל טווח עובי, כמו בטבלה בקטלוג. כל שמשה תקבל את הסרגל והגומי "
+            "של העובי שלה; שמשה שאין לה שורה תסומן ״לא לייצור״."
+        )
+        glazing_hint.setObjectName("Hint")
+        glazing_hint.setWordWrap(True)
+        self.glazing = QTableWidget(0, len(self.GLAZING_COLUMNS))
+        self.glazing.setHorizontalHeaderLabels([label for _, label in self.GLAZING_COLUMNS])
+        self.glazing.verticalHeader().setVisible(False)
+        self.glazing.horizontalHeader().setStretchLastSection(True)
+        self.glazing.setMinimumHeight(METRICS.space(36))
+        add_row = QPushButton("הוסף שורה")
+        add_row.setAutoDefault(False)
+        add_row.clicked.connect(lambda: self._add_glazing_row({}))
+        remove_row = QPushButton("מחק שורה")
+        remove_row.setAutoDefault(False)
+        remove_row.clicked.connect(self._remove_glazing_row)
+        row_buttons = QHBoxLayout()
+        row_buttons.addWidget(add_row)
+        row_buttons.addWidget(remove_row)
+        row_buttons.addStretch(1)
+        # Nineteen fields and a table are taller than a laptop screen: the
+        # form scrolls, the accept and cancel buttons stay in view.
+        from PySide6.QtWidgets import QFrame, QScrollArea
+
+        layout = self.layout()
+        layout.removeWidget(self.grid)
+        body = QWidget()
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(METRICS.space(3))
+        body_layout.addWidget(self.grid)
+        for item in (glazing_title, glazing_hint, self.glazing):
+            body_layout.addWidget(item)
+        body_layout.addLayout(row_buttons)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(body)
+        scroll.setMinimumHeight(METRICS.space(120))
+        layout.insertWidget(0, scroll, 1)
+        screen = self.screen().availableGeometry() if self.screen() else None
+        if screen is not None:
+            self.setMaximumHeight(int(screen.height() * 0.9))
+
+        rows = list(getattr(existing, "glazing", None) or []) if existing is not None else []
+        for row in rows or ({}, {}):
+            self._add_glazing_row(row)
 
         if existing is not None:
             self.source.setText(existing.source)
@@ -1349,7 +1404,56 @@ class ConfirmSystemDialog(_FormDialog):
                 for role, field in self.profiles.items()
                 if field.text().strip()
             },
+            "glazing": self.glazing_rows(),
         }
+
+    #: The glazing table's columns: stored key, Hebrew heading.
+    GLAZING_COLUMNS = (
+        ("glass_min", "מעובי (מ״מ)"),
+        ("glass_max", "עד עובי (מ״מ)"),
+        ("bead", "מק״ט סרגל"),
+        ("inner_gasket", "גומי פנימי"),
+        ("outer_gasket", "גומי חיצוני"),
+    )
+
+    def _add_glazing_row(self, row: dict[str, Any]) -> None:
+        index = self.glazing.rowCount()
+        self.glazing.insertRow(index)
+        for column, (key, _) in enumerate(self.GLAZING_COLUMNS):
+            value = row.get(key, "")
+            if isinstance(value, float):
+                value = f"{value:g}"
+            self.glazing.setItem(index, column, QTableWidgetItem(str(value or "")))
+
+    def _remove_glazing_row(self) -> None:
+        index = self.glazing.currentRow()
+        if index < 0:
+            index = self.glazing.rowCount() - 1
+        if index >= 0:
+            self.glazing.removeRow(index)
+
+    def glazing_rows(self) -> list[dict[str, Any]]:
+        """The rows somebody typed into; an empty line is not a row.
+
+        A thickness that is not a number is kept as typed, so the record
+        refuses it by row number instead of it silently disappearing.
+        """
+        rows: list[dict[str, Any]] = []
+        for index in range(self.glazing.rowCount()):
+            row: dict[str, Any] = {}
+            for column, (key, _) in enumerate(self.GLAZING_COLUMNS):
+                item = self.glazing.item(index, column)
+                text = item.text().strip() if item is not None else ""
+                if key in ("glass_min", "glass_max"):
+                    try:
+                        row[key] = float(text.replace(",", ".")) if text else None
+                    except ValueError:
+                        row[key] = text
+                else:
+                    row[key] = text
+            if any(value not in (None, "") for value in row.values()):
+                rows.append(row)
+        return rows
 
 
 class PriceListDialog(_FormDialog):

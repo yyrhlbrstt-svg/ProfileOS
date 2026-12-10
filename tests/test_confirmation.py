@@ -317,3 +317,117 @@ class TestInstallationClearance:
                               measured_by="יוסי", measured_on=date.today())
         [problem] = entry.problems()
         assert "מרווח התקנה" in problem and "מקובל" not in problem and "10" not in problem
+
+
+class TestTheGlazingTable:
+    """The bead and gaskets that hold a pane depend on how thick it is.
+
+    A shop's complaint about its last program was that the rubber on the cut
+    list did not match the rubber that fits: one bead for every pane. Here
+    every pane gets the bead and gaskets its thickness calls for, from the
+    catalogue's own table, or is stopped.
+    """
+
+    ROWS = [
+        {"glass_min": 4, "glass_max": 8, "bead": "KL-B-30",
+         "inner_gasket": "KL-G-3", "outer_gasket": "KL-G-10"},
+        {"glass_min": 24, "glass_max": 28, "bead": "KL-B-12",
+         "inner_gasket": "KL-G-4", "outer_gasket": "KL-G-10"},
+    ]
+
+    def _build(self, tmp_path, monkeypatch, glass_id, rows=None):
+        from profileos.core.config import reload_settings
+
+        monkeypatch.setenv("PROFILEOS_DATA_DIR", str(tmp_path / "data"))
+        reload_settings()
+        from profileos.elements import ElementBuilder, Opening
+
+        confirmation = _filled("klil-7300")
+        confirmation.glazing = list(self.ROWS if rows is None else rows)
+        ConfirmationBook(tmp_path / "confirmations.json").record(confirmation)
+        opening = Opening(name="W-01", width=1800, height=1400, system_id="klil-7300")
+        opening.divide_evenly(1, 1)
+        opening.glass_spec_id = glass_id
+        return ElementBuilder.for_system("klil-7300").build(opening, sill_height=900)
+
+    def test_a_26_mm_unit_gets_the_bead_and_gasket_for_26_mm(self, tmp_path, monkeypatch):
+        build = self._build(tmp_path, monkeypatch, "dgu-6-16-4")
+        beads = {cut.profile_id for cut in build.cuts if cut.role.startswith("bead")}
+        assert beads == {"KL-B-12"}
+        assert {run.code for run in build.gaskets} >= {"KL-G-4", "KL-G-10"}
+        assert "GK-IN" not in {run.code for run in build.gaskets}
+        assert build.may_be_cut
+
+    def test_single_glass_in_the_same_series_gets_the_wide_bead(self, tmp_path, monkeypatch):
+        build = self._build(tmp_path, monkeypatch, "mono-6")
+        beads = {cut.profile_id for cut in build.cuts if cut.role.startswith("bead")}
+        assert beads == {"KL-B-30"}
+        assert "KL-G-3" in {run.code for run in build.gaskets}
+
+    def test_a_pane_the_table_has_no_row_for_is_not_for_production(
+        self, tmp_path, monkeypatch
+    ):
+        from profileos.elements.feasibility import check_element
+
+        build = self._build(tmp_path, monkeypatch, "tgu-4-14-4-14-4")  # 40 mm
+        assert not build.may_be_cut
+        assert "טבלת הזיגוג" in build.production_banner
+        assert "⁦40⁩" in build.glazing_problems[0]
+        report = check_element(build)
+        assert any(f.code == "glazing.no_row" and f.blocks for f in report.findings)
+
+    def test_without_a_table_the_cut_list_says_the_rubber_is_unchecked(
+        self, tmp_path, monkeypatch
+    ):
+        build = self._build(tmp_path, monkeypatch, "dgu-6-16-4", rows=[])
+        assert build.may_be_cut  # the profiles are the supplier's
+        assert sum("טבלת הזיגוג לא הוזנה" in w for w in build.warnings) == 1
+
+    def test_overlapping_rows_are_refused(self):
+        confirmation = _filled()
+        confirmation.glazing = [
+            {"glass_min": 20, "glass_max": 26, "bead": "A", "inner_gasket": "G"},
+            {"glass_min": 24, "glass_max": 28, "bead": "B", "inner_gasket": "G"},
+        ]
+        assert any("חופפות" in problem for problem in confirmation.problems())
+
+    def test_a_row_with_no_bead_or_a_reversed_range_is_refused(self):
+        confirmation = _filled()
+        confirmation.glazing = [
+            {"glass_min": 28, "glass_max": 24, "bead": "", "inner_gasket": "G"},
+            {"glass_min": "שש", "glass_max": 8, "bead": "B", "inner_gasket": "G"},
+        ]
+        problems = " ".join(confirmation.problems())
+        assert "חסר מק״ט סרגל" in problems
+        assert "מהקטן לגדול" in problems
+        assert "חסר טווח" in problems
+
+    def test_a_row_thicker_than_the_series_takes_is_refused(self):
+        confirmation = _filled(max_glass_thickness=32.0)
+        confirmation.glazing = [
+            {"glass_min": 30, "glass_max": 40, "bead": "B", "inner_gasket": "G"},
+        ]
+        assert any("עובי הזכוכית המרבי" in p for p in confirmation.problems())
+
+    def test_the_table_is_still_there_next_morning(self, tmp_path):
+        confirmation = _filled()
+        confirmation.glazing = list(self.ROWS)
+        ConfirmationBook(tmp_path / "c.json").record(confirmation)
+        again = ConfirmationBook(tmp_path / "c.json").load().get("klil-7300")
+        assert again.glazing == self.ROWS
+
+
+def test_the_dialog_reads_the_glazing_table_typed_into_it():
+    from PySide6.QtWidgets import QApplication
+
+    from profileos.ui.dialogs import ConfirmSystemDialog
+
+    QApplication.instance() or QApplication([])
+    dialog = ConfirmSystemDialog("קליל 7300")
+    assert dialog.glazing.rowCount() == 2
+    for column, text in enumerate(("24", "28", "KL-B-12", "KL-G-4", "")):
+        dialog.glazing.item(0, column).setText(text)
+    assert dialog.values()["glazing"] == [{
+        "glass_min": 24.0, "glass_max": 28.0, "bead": "KL-B-12",
+        "inner_gasket": "KL-G-4", "outer_gasket": "",
+    }]
