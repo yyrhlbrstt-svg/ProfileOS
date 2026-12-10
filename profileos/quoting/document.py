@@ -118,7 +118,7 @@ th,td{text-align:start}
          background:var(--soft);border-radius:0 10px 10px 0;font-size:13px}
 .terms{font-size:12px;color:var(--muted);border-top:1px solid var(--line);
        margin-top:26px;padding-top:12px;white-space:pre-line}
-.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin-top:34px;font-size:12px;
+.sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;margin-top:22px;font-size:12px;
       color:var(--muted);page-break-inside:avoid}
 .sign div{border-top:1px solid var(--line-strong);padding-top:6px}
 .warn{background:var(--warn-wash);border:1px solid var(--warn);border-radius:10px;
@@ -131,8 +131,10 @@ th,td{text-align:start}
          font-size:13px;line-height:1.6}
 .issuer{text-align:end;font-size:12px;line-height:1.6;color:var(--muted)}
 .issuer strong{color:var(--ink);font-size:14px}
-footer{margin-top:30px;font-size:10.5px;color:var(--muted);text-align:center;
-       border-top:1px solid var(--line);padding-top:10px}
+footer{margin-top:12px;font-size:10.5px;color:var(--muted);text-align:center;
+       border-top:1px solid var(--line);padding-top:8px;
+       break-before:avoid;page-break-before:avoid;break-inside:avoid}
+.closing{break-inside:avoid;page-break-inside:avoid}
 @media print{
   .page{max-width:none;padding:0}
   @page{size:A4;margin:14mm 13mm}
@@ -399,6 +401,9 @@ def render_quotation(
     if terms:
         parts.append(f'<div class="terms">{_esc(terms)}</div>')
     if hebrew and not internal:
+        # The signature lines and the footer travel together: a page with
+        # nothing on it but the footer looked like a printing mistake.
+        parts.append('<div class="closing">')
         parts.append('<div class="sign"><div>שם הלקוח</div><div>חתימה</div><div>תאריך</div></div>')
 
     # -- the internal sheet ------------------------------------------------------ #
@@ -444,6 +449,8 @@ def render_quotation(
     issued_by = quote.metadata.get("issued_by", brand.name)
     contact = [line for line in brand.contact_lines(locale.code)] if hasattr(brand, "contact_lines") else []
     parts.append(f"<footer>{_esc(issued_by)}" + "".join(f" &nbsp;|&nbsp; {_esc(c)}" for c in contact) + "</footer>")
+    if hebrew and not internal:
+        parts.append("</div>")
     parts.append("</div></body></html>")
     document = "".join(parts)
     _log.info(

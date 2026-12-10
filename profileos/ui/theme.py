@@ -384,6 +384,7 @@ def stylesheet(palette: Palette, metrics: Metrics = METRICS) -> str:
     toast_bg = "#1D1D1F" if light else "#48484A"
     toast_ok = "#1F7A36" if light else "#248A3D"
     toast_bad = "#B3261E"
+    toast_warn = "#8A5200"
 
     return f"""
 /* =====================================================================
@@ -784,6 +785,7 @@ QPushButton#InsightDismiss:hover {{ color: {p.text}; }}
 }}
 #Toast[kind="success"] {{ background: {toast_ok}; }}
 #Toast[kind="danger"] {{ background: {toast_bad}; }}
+#Toast[kind="warning"] {{ background: {toast_warn}; }}
 
 /* ---------- command palette ---------- */
 #Palette {{

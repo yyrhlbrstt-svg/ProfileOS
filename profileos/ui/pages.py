@@ -273,12 +273,31 @@ class Page(QWidget):
             )
         return book
 
-    def status(self, message: str) -> None:
+    def status(self, message: str, kind: str = "info") -> None:
         window = self.window()
         if hasattr(window, "toast"):
-            window.toast(message)
+            window.toast(message, kind)
         elif hasattr(window, "statusBar"):
             window.statusBar().showMessage(message, 6000)
+
+    def warn_not_for_production(self, what: str) -> None:
+        """Say which openings are not for production, after they went into
+        ``what`` anyway: a plan made from them is a plan, not a cut."""
+        names = [
+            build.opening.name for build in getattr(self.session, "builds", [])
+            if not build.may_be_cut
+        ]
+        if names:
+            shown = ", ".join(f"\u2066{name}\u2069" for name in names[:4])
+            more = f" ועוד \u2066{len(names) - 4}\u2069" if len(names) > 4 else ""
+            self.status(
+                f"שימו לב: {shown}{more} "
+                + ("מסומן" if len(names) == 1 else "מסומנים")
+                + f" ״לא לייצור״ — {what} "
+                + ("ממנו" if len(names) == 1 else "מהם")
+                + " הוא לבדיקה בלבד, לא לחיתוך",
+                "warning",
+            )
 
     def go_design(self) -> None:
         """Take the operator to where an opening is designed."""
@@ -4535,9 +4554,14 @@ class ElementPage(Page):
     def build_element(self) -> None:
         from ..elements import Cell, ElementBuilder, ElementKind, Opening, OpeningType, Sash
 
+        name = self.name.currentText() or "Element"
+        # The same name is the same opening: building W-01 again with another
+        # glass replaces it, it does not add a second W-01 to the price.
+        same = next((b for b in self.session.builds if b.opening.name == name), None)
         try:
             opening = Opening(
-                name=self.name.currentText() or "Element",
+                name=name,
+                **({"element_id": same.opening.element_id} if same is not None else {}),
                 kind=ElementKind(self.kind.currentData()),
                 width=self.width.value(), height=self.height.value(),
                 quantity=self.quantity.value(),
@@ -4701,11 +4725,14 @@ class ElementPage(Page):
 
         if not report.blockers and not report.warnings:
             notes = len(report.findings)
-            tail = f" ({notes} הערות)" if notes else ""
+            tail = f" ({_he_count(notes, 'הערה אחת', 'הערות')})" if notes else ""
             self.verdict.setText(f"ניתן לייצור כמתוכנן{tail}")
             self.verdict.setStyleSheet(f"color: {self.colours.success};")
         elif report.can_be_made:
-            self.verdict.setText(f"ניתן לייצור, עם {len(report.warnings)} נקודות לבדיקה")
+            self.verdict.setText(
+                "ניתן לייצור, עם "
+                + _he_count(len(report.warnings), "נקודה אחת לבדיקה", "נקודות לבדיקה")
+            )
             self.verdict.setStyleSheet(f"color: {self.colours.warning};")
         else:
             first = report.blockers[0]
@@ -5132,6 +5159,7 @@ class NestingPage(Page):
             return
 
         self.session.set_nesting(project, report)
+        self.warn_not_for_production("תוכנית החיתוך")
 
         from ..nesting.rack import used_from_rack
 
@@ -5923,8 +5951,17 @@ class QuotePage(Page):
 
             option_rows = []
             for row in draft.compare():
+                from ..glazing.glass import STANDARD_BUILDUPS as _units
+
+                glass_id = next(
+                    (v.glass_id for v in draft.variants if v.variant_id == row["id"]), ""
+                )
+                glass = (
+                    glass_label(glass_id, _units[glass_id]).split(" · U")[0]
+                    if glass_id in _units else row["glass"]
+                )
                 option_rows.append([
-                    row["name"], f"{row['glass']} · {row['finish']}",
+                    row["name"], f"{glass} · {row.get('finish_hebrew') or row['finish']}",
                     f"{row['net']:,.0f}",
                     "—" if abs(row["difference"]) < 0.005 else f"{row['difference']:+,.0f}",
                 ])
@@ -6611,6 +6648,7 @@ class ShopFloorPage(Page):
         self._show_order(order)
         self.status(f"שוחררו ⁦{len(order)}⁩ פריטים כ־⁦{order.work_order_id}⁩"
                     + ("" if job is not None else " — בלי פרויקט פתוח, לא נשמרו"))
+        self.warn_not_for_production("פקודת העבודה")
 
     # -- the order on disk ----------------------------------------------------- #
     def _store(self) -> Any:

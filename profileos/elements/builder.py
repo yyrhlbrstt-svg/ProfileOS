@@ -198,8 +198,7 @@ class ElementBuild:
             return None
         if self.provenance.may_be_cut_to:
             return (
-                "לא לייצור — יש שמשה שאין לה סרגל וגומי בטבלת הזיגוג של היצרן. "
-                "NOT FOR PRODUCTION — a pane has no bead/gasket in the glazing table."
+                "לא לייצור — יש שמשה שאין לה סרגל וגומי בטבלת הזיגוג של היצרן."
             )
         return (
             "לא לייצור — הקיזוזים אינם מקטלוג היצרן. "

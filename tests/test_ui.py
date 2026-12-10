@@ -264,10 +264,18 @@ class TestSessionInvalidation:
         first = window.session.builds[0].opening.element_id
         count = len(window.session.builds)
 
-        # Rebuilding creates a new element id, so it adds rather than replaces.
+        # The same name is the same opening: rebuilt with another glass, it
+        # replaces the first rather than doubling the price.
+        page.glass.setCurrentIndex(0)
+        page.build_element()
+        assert len(window.session.builds) == count
+        assert window.session.builds[-1].opening.element_id == first
+        assert window.session.builds[-1].opening.glass_spec_id == page.glass.itemData(0)
+
+        # Another name is another opening.
+        page.name.setCurrentText("W-02")
         page.build_element()
         assert len(window.session.builds) == count + 1
-        assert window.session.builds[0].opening.element_id == first
 
 
 class TestGlassPage:

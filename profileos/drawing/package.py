@@ -237,6 +237,9 @@ def build_package(
     provisional = [b for b in builds if not b.may_be_cut]
     if provisional:
         stamps.insert(0, _bilingual("drawing.not_for_construction", info.language))
+        # Say why, when the reason is a pane, not the series' figures.
+        for build in provisional:
+            stamps.extend(build.glazing_problems[:2])
 
     # The stamp goes on every sheet. A package where only the first page
     # carries the caveat is a package whose caveat gets detached from it.
