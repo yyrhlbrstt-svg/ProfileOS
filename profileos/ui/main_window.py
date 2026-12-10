@@ -186,7 +186,7 @@ class Sidebar(QWidget):
         self.safety.mousePressEvent = lambda _event: self._open_backup()  # type: ignore[method-assign]
         outer.addWidget(self.safety)
 
-        footer = QLabel(f"ProfileOS · גרסה {__version__}")
+        footer = QLabel(f"גרסה \u2066{__version__}\u2069 · ProfileOS")
         footer.setObjectName("SidebarFooter")
         footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.footer = footer

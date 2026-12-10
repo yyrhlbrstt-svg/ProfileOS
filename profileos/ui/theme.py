@@ -1005,7 +1005,7 @@ QFrame#Instrument {{
 #Instrument #CardTitle {{ color: #B4C2CE; font-size: {m.font_size}px; font-weight: 500; }}
 #Instrument #StatLabel {{ color: #A3B2BF; }}
 #Instrument #StatValue {{ color: #F1F5F8; font-size: 26px; font-weight: 400; }}
-#Instrument #StatValue[empty="true"] {{ color: #5E6E7C; }}
+#Instrument #StatValue[empty="true"] {{ color: #8FA0AE; }}
 #Instrument #Card[lead="true"] #StatValue {{ font-size: 54px; font-weight: 300; letter-spacing: -1px; }}
 #Instrument #Card[lead="true"] #CardTitle {{ color: #7FE0CF; }}
 #InstrumentHello {{ color: #F1F5F8; font-size: 26px; font-weight: 500; }}
@@ -1074,7 +1074,7 @@ QPushButton:disabled {{ background: {p.surface_raised}; color: {p.text_faint}; b
 QPushButton#Primary {{ background: {accent_fill}; color: #FFFFFF; border: 1px solid {accent_fill}; font-weight: 600; }}
 QPushButton#Primary:hover {{ background: {p.accent_hover}; border-color: {p.accent_hover}; }}
 QPushButton#Primary:pressed {{ background: {p.accent_pressed}; }}
-QPushButton#Primary:disabled {{ background: {p.surface_raised}; color: {p.text_faint}; border-color: {p.border}; }}
+QPushButton#Primary:disabled {{ background: {_soft(p.accent, 0.38)}; color: #FFFFFF; border-color: transparent; }}
 QPushButton#Ghost {{ background: transparent; border: none; color: {p.accent}; }}
 QPushButton#Ghost:hover {{ background: {p.accent_subtle}; }}
 QPushButton#WhatsApp {{ background: {p.surface}; color: {p.text}; border: 1px solid {p.border_strong}; }}

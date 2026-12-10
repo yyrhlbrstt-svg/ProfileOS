@@ -649,7 +649,18 @@ class ElevationView(CanvasView):
         painter.drawLine(bottom, top)
         for point in (bottom, top):
             painter.drawLine(point + QPointF(-5, 0), point + QPointF(5, 0))
-        self.draw_label(painter, x * 1.7, opening.height / 2, f"{opening.height:.0f}", size=10)
+        # The figure sits clear of its own line at any zoom: placed in screen
+        # pixels, its right edge a fixed gap left of the line.
+        text = f"{opening.height:.0f}"
+        painter.setFont(QFont(MONO_FONTS[0], 10))
+        metrics = QFontMetricsF(painter.font())
+        middle = (bottom + top) / 2.0
+        painter.setPen(QPen(_colour(palette.text_muted)))
+        painter.drawText(
+            QPointF(middle.x() - 8 - metrics.horizontalAdvance(text),
+                    middle.y() + metrics.height() / 4.0),
+            ltr(text),
+        )
 
 
 # --------------------------------------------------------------------------- #

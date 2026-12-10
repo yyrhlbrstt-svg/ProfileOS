@@ -487,27 +487,76 @@ class DataTable(QTableWidget):
         super().paintEvent(event)
         if self.rowCount() or not self._empty_text:
             return
-        from PySide6.QtGui import QPainter
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QPainter, QPalette, QPen
 
-        from PySide6.QtGui import QPalette
-
-        painter = QPainter(self.viewport())
-        # The theme's own muted text — a fixed dark-theme grey was nearly
-        # invisible on white — at the body size, not larger than the rows.
-        ground = self.viewport().palette().color(QPalette.ColorRole.Base)
         from .theme import LIGHT
 
-        painter.setPen(QColor(LIGHT.text_muted if ground.lightness() > 128 else DARK.text_muted))
+        painter = QPainter(self.viewport())
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        # The theme's own colours — a fixed dark-theme grey was nearly
+        # invisible on white.
+        ground = self.viewport().palette().color(QPalette.ColorRole.Base)
+        palette = LIGHT if ground.lightness() > 128 else DARK
+        area = self.viewport().rect()
         font = painter.font()
         font.setPixelSize(METRICS.font_size)
-        painter.setFont(font)
-        area = self.viewport().rect()
-        inset = 8 if area.height() > 3 * METRICS.font_size else 0
-        painter.drawText(
-            area.adjusted(16, inset, -16, -inset),
-            Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
-            self._empty_text,
-        )
+
+        # "What is missing — what to do": the first half is the title, the
+        # second the next step, so an empty table says both at a glance.
+        title, _, hint = self._empty_text.partition(" — ")
+        roomy = area.height() >= 150 and area.width() >= 320
+        if not roomy:
+            painter.setPen(QColor(palette.text_muted))
+            painter.setFont(font)
+            inset = 8 if area.height() > 3 * METRICS.font_size else 0
+            painter.drawText(
+                area.adjusted(16, inset, -16, -inset),
+                Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                self._empty_text,
+            )
+            painter.end()
+            return
+
+        # A quiet tray: an open box in the accent's subtle tint, drawn, so it
+        # follows the theme and needs no image file.
+        size = 44
+        top = area.center().y() - 52
+        box = QRectF(area.center().x() - size / 2, top, size, size)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(palette.accent_subtle if palette is LIGHT else palette.surface_raised))
+        painter.drawRoundedRect(box, 12, 12)
+        pen = QPen(QColor(palette.accent), 1.8)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        inner = box.adjusted(12, 14, -12, -12)
+        painter.drawLine(inner.topLeft(), inner.bottomLeft())
+        painter.drawLine(inner.bottomLeft(), inner.bottomRight())
+        painter.drawLine(inner.bottomRight(), inner.topRight())
+        mid = inner.top() + inner.height() * 0.45
+        painter.drawLine(inner.left(), mid, inner.left() + inner.width() * 0.3, mid)
+        painter.drawLine(inner.right() - inner.width() * 0.3, mid, inner.right(), mid)
+
+        width = min(area.width() - 48, 520)
+        left = area.center().x() - width // 2
+        title_font = QFont(font)
+        title_font.setPixelSize(METRICS.font_size + 2)
+        title_font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(title_font)
+        painter.setPen(QColor(palette.text))
+        title_rect = QRect(left, int(box.bottom()) + 14, width, METRICS.font_size + 12)
+        painter.drawText(title_rect, Qt.AlignmentFlag.AlignCenter, title.strip())
+        if hint.strip():
+            painter.setFont(font)
+            painter.setPen(QColor(palette.text_muted))
+            painter.drawText(
+                QRect(left, title_rect.bottom() + 6, width, 3 * (METRICS.font_size + 8)),
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop
+                | Qt.TextFlag.TextWordWrap,
+                hint.strip(),
+            )
         painter.end()
 
 
@@ -711,7 +760,28 @@ class Toast(QLabel):
         self._window = window
         self.show()
         self.raise_()
+        self._appear()
         QTimer.singleShot(self.LIFETIME_MS, self._dismiss)
+
+    def _appear(self) -> None:
+        """Fade in, so a notice is seen arriving rather than blinking on.
+
+        Opacity only; the effect is dropped as soon as it is fully shown, so
+        the text is painted crisp for the rest of its life.
+        """
+        from PySide6.QtCore import QEasingCurve, QPropertyAnimation
+        from PySide6.QtWidgets import QGraphicsOpacityEffect
+
+        effect = QGraphicsOpacityEffect(self)
+        effect.setOpacity(0.0)
+        self.setGraphicsEffect(effect)
+        animation = QPropertyAnimation(effect, b"opacity", self)
+        animation.setDuration(METRICS.motion_fast_ms)
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.finished.connect(lambda: self.setGraphicsEffect(None))
+        animation.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
 
     def _dismiss(self) -> None:
         from PySide6.QtCore import QPropertyAnimation
@@ -759,7 +829,7 @@ def reposition_toasts(window: QWidget) -> None:
     # Above the status bar, not over it — and over nothing it would repeat.
     bar = window.statusBar() if hasattr(window, "statusBar") else None
     bottom = bar.sizeHint().height() if bar is not None and not bar.isHidden() else 0
-    y = window.height() - bottom - METRICS.space(4)
+    y = window.height() - bottom - METRICS.space(8)
     for toast in getattr(window, "_toasts", []):
         toast.adjustSize()
         y -= toast.height()
@@ -767,7 +837,7 @@ def reposition_toasts(window: QWidget) -> None:
         # and a page's own buttons and rows sit in the middle and the right.
         toast.move(METRICS.space(6), y)
         toast.raise_()
-        y -= METRICS.space(1)
+        y -= METRICS.space(3)
 
 
 #: A link longer than this may be cut on its way to WhatsApp (Windows hands

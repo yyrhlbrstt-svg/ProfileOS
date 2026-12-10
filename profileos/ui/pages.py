@@ -144,6 +144,26 @@ def _he_count(n: int, one: str, many: str) -> str:
     return one if n == 1 else f"⁦{n}⁩ {many}"
 
 
+_GLASS_KINDS = {"mono": "מונוליטית", "dgu": "בידודית", "tgu": "טריפל", "lam": "טריפלקס"}
+
+
+def glass_label(key: str, unit: Any) -> str:
+    """A glass build-up as a shop says it: "בידודית 6/16/4 lowE · U 1.09".
+
+    The kind in Hebrew, the notation isolated so it reads left to right, the
+    U value after it; the full build-up belongs in the tooltip.
+    """
+    import re
+
+    kind = next((name for prefix, name in _GLASS_KINDS.items() if key.startswith(prefix)), "")
+    short = re.sub(r"\s*/\s*", "/", re.sub(r"mm|AR", "", unit.describe())).strip()
+    label = f"{kind} \u2066{short}\u2069".strip()
+    try:
+        return f"{label} · U \u2066{unit.u_value():.2f}\u2069"
+    except Exception:  # noqa: BLE001 - a build-up with no U value still has a name
+        return label
+
+
 def _hebrew_part(text: str) -> str:
     """The Hebrew half of a sheet's "עברית / English" wording, for the screen;
     the sheet itself keeps both, since a contractor may read either."""
@@ -3786,13 +3806,8 @@ class ElementPage(Page):
 
         import re as _re
 
-        hebrew_kinds = {"mono": "מונוליטית", "dgu": "בידודית", "tgu": "טריפל", "lam": "טריפלקס"}
         for key, unit in STANDARD_BUILDUPS.items():
-            kind = next((name for prefix, name in hebrew_kinds.items() if key.startswith(prefix)), "")
-            # Short enough for the form's column: "6/16/4 lowE", the U-value
-            # after it; the full build-up is the tooltip.
-            short = _re.sub(r"\s*/\s*", "/", _re.sub(r"mm|AR", "", unit.describe())).strip()
-            self.glass.addItem(f"{kind} \u2066{short}\u2069 · U \u2066{unit.u_value():.2f}\u2069", key)
+            self.glass.addItem(glass_label(key, unit), key)
             self.glass.setItemData(self.glass.count() - 1, unit.describe(), Qt.ItemDataRole.ToolTipRole)
         self.glass.setCurrentIndex(min(1, self.glass.count() - 1))
         # A door is glazed in safety glass and stands on its threshold: the
@@ -5464,7 +5479,10 @@ class QuotePage(Page):
         from ..glazing.glass import STANDARD_BUILDUPS
 
         for build_up in STANDARD_BUILDUPS.values():
-            self.glass.addItem(f"⁦{build_up.describe()}⁩", build_up.id)
+            self.glass.addItem(glass_label(build_up.id, build_up), build_up.id)
+            self.glass.setItemData(
+                self.glass.count() - 1, build_up.describe(), Qt.ItemDataRole.ToolTipRole
+            )
         self.glass.setCurrentIndex(1)
         self.finish = QComboBox()
         from ..quoting.editor import FINISHES
@@ -6340,8 +6358,9 @@ class ShopFloorPage(Page):
     subtitle = "שחרור פקודת עבודה ומעקב ייצור"
 
     def build(self) -> None:
+        # Secondary: the scan in the card below is the one filled button on
+        # this screen — it is what the floor presses all day.
         release = QPushButton("שחרר פקודת עבודה")
-        release.setObjectName("Primary")
         release.clicked.connect(self.release)
         self.header.add_action(release)
 
